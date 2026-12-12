@@ -10,6 +10,9 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -50,7 +53,8 @@ public final class MainActivity extends Activity {
     private TextView messageLabel;
     private boolean dark;
     private TextView status;
-    private TextView transcript;
+    private LinearLayout transcript;
+    private int transcriptLength;
     private ScrollView scroll;
     private EditText composer;
     private Button retryButton;
@@ -62,14 +66,13 @@ public final class MainActivity extends Activity {
 
     private static final class ReplyInProgress {
         final String input;
-        final String transcriptStart;
+        TextView bubble;
         final boolean nativeReply;
         final AtomicBoolean canceled = new AtomicBoolean();
         String shown = "";
 
-        ReplyInProgress(String input, String transcriptStart, boolean nativeReply) {
+        ReplyInProgress(String input, boolean nativeReply) {
             this.input = input;
-            this.transcriptStart = transcriptStart;
             this.nativeReply = nativeReply;
         }
     }
@@ -121,8 +124,8 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setClipToOutline(true);
-        transcript = label("", 16);
-        transcript.setTextIsSelectable(true);
+        transcript = new LinearLayout(this);
+        transcript.setOrientation(LinearLayout.VERTICAL);
         transcript.setPadding(dp(12), dp(10), dp(12), dp(10));
         scroll.addView(transcript, new ScrollView.LayoutParams(-1, -2));
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -157,7 +160,8 @@ public final class MainActivity extends Activity {
         clearButton.setText("New chat");
         clearButton.setOnClickListener(v -> {
             chat.clear();
-            transcript.setText("");
+            transcript.removeAllViews();
+            transcriptLength = 0;
             composer.setText("");
         });
         actions.addView(clearButton);
@@ -237,20 +241,20 @@ public final class MainActivity extends Activity {
             return;
         }
         composer.setText("");
-        append("You", input);
+        append(true, input);
         boolean test = "test".equalsIgnoreCase(input);
         String preset = test ? null : ChatPrompt.deviceClockReply(input, local, use24Hour);
         if (!test && preset == null) preset = ChatPrompt.capabilityReply(input);
         if (!test && preset == null) preset = chat.clarificationReply(input);
         if (!test && preset == null) preset = ChatPrompt.personaReply(input);
         if (preset != null) {
-            append("Frankesso", preset);
+            append(false, preset);
             // Keep persona replies out of model context, but preserve a clarification for the follow-up.
             if (preset.equals(ChatPrompt.COUNTRY_CLARIFICATION)) chat.rememberTurn(input, preset);
             status.setText("Ready.");
             return;
         }
-        ReplyInProgress reply = new ReplyInProgress(input, transcript.getText().toString(), !test);
+        ReplyInProgress reply = new ReplyInProgress(input, !test);
         generation = reply;
         busy = true;
         status.setText("Starting a local reply…");
@@ -289,16 +293,19 @@ public final class MainActivity extends Activity {
 
     private void renderReply(ReplyInProgress reply, String text) {
         if (!reply.shown.equals(text)) {
+            if (reply.bubble == null) reply.bubble = addBubble(false);
+            transcriptLength -= reply.bubble.length();
             reply.shown = text;
-            transcript.setText(reply.transcriptStart + "Frankesso\n" + text);
-            scroll.post(() -> scroll.smoothScrollTo(0, transcript.getHeight()));
+            setBubbleText(reply.bubble, false, text);
+            transcriptLength += reply.bubble.length();
+            scrollToLatest();
         }
     }
 
     private void finishReply(ReplyInProgress reply, String text, String failure) {
         if (generation != reply) return;
         if (!reply.canceled.get() && !text.isEmpty()) renderReply(reply, text);
-        if (!reply.shown.isEmpty()) transcript.append("\n\n");
+        trimTranscript();
         if (reply.canceled.get()) {
             status.setText("Reply stopped.");
         } else if (failure != null) {
@@ -335,13 +342,51 @@ public final class MainActivity extends Activity {
         composer.setEnabled(ready && !busy);
     }
 
-    private void append(String speaker, String message) {
-        transcript.append(speaker + "\n" + message + "\n\n");
-        if (transcript.length() > 24_000) {
-            String text = transcript.getText().toString();
-            int next = text.indexOf("\n\n", text.length() - 20_000);
-            if (next >= 0) transcript.setText(text.substring(next + 2));
+    private void append(boolean user, String message) {
+        TextView bubble = addBubble(user);
+        setBubbleText(bubble, user, message);
+        transcriptLength += bubble.length();
+        trimTranscript();
+        scrollToLatest();
+    }
+
+    private TextView addBubble(boolean user) {
+        TextView bubble = label("", 16);
+        bubble.setTextIsSelectable(true);
+        bubble.setGravity(Gravity.START);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-2, -2);
+        space.gravity = user ? Gravity.END : Gravity.START;
+        space.setMarginStart(user ? dp(48) : 0);
+        space.setMarginEnd(user ? 0 : dp(20));
+        space.bottomMargin = dp(8);
+        applyBubbleTheme(bubble, user);
+        transcript.addView(bubble, space);
+        return bubble;
+    }
+
+    private void setBubbleText(TextView bubble, boolean user, String message) {
+        String speaker = user ? "You" : "Frankesso";
+        SpannableString text = new SpannableString(speaker + "\n" + message);
+        text.setSpan(new StyleSpan(Typeface.BOLD), 0, speaker.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        bubble.setText(text);
+    }
+
+    private void applyBubbleTheme(TextView bubble, boolean user) {
+        bubble.setTextColor(foregroundColor());
+        bubble.setHighlightColor(feedbackColor());
+        bubble.setBackground(user ? surface(feedbackColor()) : null);
+        bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
+    }
+
+    private void trimTranscript() {
+        if (transcriptLength <= 24_000) return;
+        while (transcriptLength > 20_000 && transcript.getChildCount() > 1) {
+            transcriptLength -= ((TextView) transcript.getChildAt(0)).length();
+            transcript.removeViewAt(0);
         }
+    }
+
+    private void scrollToLatest() {
         scroll.post(() -> scroll.smoothScrollTo(0, transcript.getHeight()));
     }
 
@@ -371,12 +416,15 @@ public final class MainActivity extends Activity {
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
         page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, subtitle, status, transcript, messageLabel, composer}) {
+        for (TextView text : new TextView[]{title, subtitle, status, messageLabel, composer}) {
             text.setTextColor(foregroundColor());
         }
         bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
         scroll.setBackground(field(false));
-        transcript.setHighlightColor(feedbackColor());
+        for (int i = 0; i < transcript.getChildCount(); i++) {
+            TextView bubble = (TextView) transcript.getChildAt(i);
+            applyBubbleTheme(bubble, ((LinearLayout.LayoutParams) bubble.getLayoutParams()).gravity == Gravity.END);
+        }
         composer.setHighlightColor(feedbackColor());
         composer.setBackground(field(true));
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
