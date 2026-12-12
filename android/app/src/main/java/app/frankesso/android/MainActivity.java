@@ -360,7 +360,7 @@ public final class MainActivity extends Activity {
         space.setMarginStart(user ? dp(48) : 0);
         space.setMarginEnd(user ? 0 : dp(20));
         space.bottomMargin = dp(8);
-        applyBubbleTheme(bubble);
+        applyBubbleTheme(bubble, user);
         transcript.addView(bubble, space);
         return bubble;
     }
@@ -371,10 +371,11 @@ public final class MainActivity extends Activity {
         bubble.setContentDescription(speaker + ": " + message);
     }
 
-    private void applyBubbleTheme(TextView bubble) {
+    private void applyBubbleTheme(TextView bubble, boolean user) {
         bubble.setTextColor(foregroundColor());
         bubble.setHighlightColor(feedbackColor());
-        bubble.setBackground(surface(feedbackColor()));
+        int assistantFill = (foregroundColor() & 0x00ffffff) | (dark ? 0x25000000 : 0x1c000000);
+        bubble.setBackground(surface(user ? feedbackColor() : assistantFill));
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
     }
 
@@ -423,7 +424,7 @@ public final class MainActivity extends Activity {
         scroll.setBackground(field(false));
         for (int i = 0; i < transcript.getChildCount(); i++) {
             TextView bubble = (TextView) transcript.getChildAt(i);
-            applyBubbleTheme(bubble);
+            applyBubbleTheme(bubble, ((LinearLayout.LayoutParams) bubble.getLayoutParams()).gravity == Gravity.END);
         }
         composer.setHighlightColor(feedbackColor());
         composer.setBackground(field(true));
