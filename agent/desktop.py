@@ -377,18 +377,19 @@ def chat_text_colors(mode="light"):
                 highlightthickness=0, borderwidth=0, relief="flat")
 
 
-def configure_transcript_tags(output, mode, width, family="Segoe UI"):
-    """Style turns without replacing the plain, selectable text transcript."""
+def configure_transcript_tags(output, mode, width):
+    """Align both filled turns while preserving the selectable Tk transcript."""
     page, text = theme_colors(mode)
+    fill = blend(text, page, 0.16)
     user_inset = round(width * 0.33)
     assistant_inset = round(width * 0.12)
+    # Keep distinct role tags even though the visible speaker headings are gone.
+    bubble = dict(background=fill, spacing1=2, spacing3=2)
     output.tag_configure("chat_user", justify="right", lmargin1=user_inset,
-                         lmargin2=user_inset, rmargin=8, background=blend(text, page, 0.12))
+                         lmargin2=user_inset, rmargin=8, **bubble)
     output.tag_configure("chat_assistant", justify="left", lmargin1=8,
-                         lmargin2=8, rmargin=assistant_inset, background=page)
-    output.tag_configure("chat_speaker", font=(family, 11, "bold"))
+                         lmargin2=8, rmargin=assistant_inset, **bubble)
     output.tag_raise("sel")
-
 
 def transcript_insert(output, text, *tags):
     output.configure(state="normal")
@@ -459,16 +460,17 @@ def launch(tk, ttk, installed=False, *, package_root=None,
         for widget in (output, entry):
             widget.configure(**chat_text_colors(new_mode))
 
-        configure_transcript_tags(output, mode, output.winfo_width(), family=font_family)
+        configure_transcript_tags(output, mode, output.winfo_width())
 
-    output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width, family=font_family), add="+")
-    configure_transcript_tags(output, mode, output.winfo_width(), family=font_family)
+    output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width), add="+")
+    configure_transcript_tags(output, mode, output.winfo_width())
     watch_system_theme(root, mode, render_theme, read_mode=read_theme)
     pending_after = None
 
     def append(speaker, text):
         role = "chat_user" if speaker == "You" else "chat_assistant"
-        transcript_insert(output, speaker + "\n", role, "chat_speaker")
+        if speaker not in ("You", "Frankesso"):
+            text = speaker + ": " + text
         transcript_insert(output, text + "\n", role)
         transcript_insert(output, "\n")
 
@@ -491,7 +493,6 @@ def launch(tk, ttk, installed=False, *, package_root=None,
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
         status.set("Replying offline…")
-        transcript_insert(output, "Frankesso\n", "chat_assistant", "chat_speaker")
         send_button.configure(text="Stop", command=stop_reply)
         send_button.state(["!disabled"])
 

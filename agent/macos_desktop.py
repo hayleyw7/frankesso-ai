@@ -62,24 +62,31 @@ def smoke(package_root, tk, ttk):
             logo = tk.PhotoImage(file=str(desktop.theme_brand_asset(mode)))
             if not logo.width():
                 raise RuntimeError("Missing launcher art.")
-        # Exercise the shared selectable transcript with the Mac font at a
-        # narrow width, then switch appearance without replacing its content.
+        # Exercise the selectable message bubbles on the bundled Mac Tk.
         transcript = tk.Text(root, wrap="word", font=("Helvetica Neue", 11), state="disabled")
         transcript.pack(fill="both", expand=True)
-        desktop.configure_transcript_tags(transcript, "light", 430, family="Helvetica Neue")
-        desktop.transcript_insert(transcript, "You", "chat_user", "chat_speaker")
-        desktop.transcript_insert(transcript, "\nHello\n\n", "chat_user")
-        desktop.transcript_insert(transcript, "Frankesso", "chat_assistant", "chat_speaker")
-        desktop.transcript_insert(transcript, "\nHi there", "chat_assistant")
-        desktop.configure_transcript_tags(transcript, "dark", 430, family="Helvetica Neue")
-        if transcript.tag_cget("chat_user", "justify") != "right" or (
-            transcript.tag_cget("chat_assistant", "justify") != "left"
+        desktop.configure_transcript_tags(transcript, "light", 430)
+        desktop.transcript_insert(transcript, "Hello\n", "chat_user")
+        desktop.transcript_insert(transcript, "\n")
+        desktop.transcript_insert(transcript, "Hi there\n", "chat_assistant")
+        for mode in ("light", "dark"):
+            transcript.configure(**desktop.chat_text_colors(mode))
+            desktop.configure_transcript_tags(transcript, mode, 430)
+            if transcript.tag_cget("chat_user", "justify") != "right" or (
+                transcript.tag_cget("chat_assistant", "justify") != "left"
+            ):
+                raise RuntimeError("Chat bubbles are not on opposite sides.")
+            user_fill = transcript.tag_cget("chat_user", "background")
+            if user_fill != transcript.tag_cget("chat_assistant", "background") or (
+                user_fill == transcript.cget("background")
+            ):
+                raise RuntimeError("Chat bubbles do not share a contrasting fill.")
+        if "chat_user" not in transcript.tag_names("1.0") or (
+            "chat_assistant" not in transcript.tag_names("3.0")
         ):
-            raise RuntimeError("Chat speakers are not on opposite sides.")
-        if "bold" != root.tk.call("font", "actual", transcript.tag_cget("chat_speaker", "font"), "-weight"):
-            raise RuntimeError("Chat speaker labels are not bold.")
-        if transcript.get("1.0", "end-1c") != "You\nHello\n\nFrankesso\nHi there":
-            raise RuntimeError("Changing appearance did not preserve the transcript.")
+            raise RuntimeError("Chat messages lost their role styling.")
+        if transcript.get("1.0", "end-1c") != "Hello\n\nHi there\n":
+            raise RuntimeError("The transcript text changed with the appearance.")
         root.update_idletasks()
     finally:
         root.destroy()
