@@ -74,15 +74,14 @@ try:
         field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
         field.grid(row=0, column=0, sticky="ew")
         if row == 4:
-            desktop.transcript_insert(field, "You\n", "chat_user", "chat_speaker")
-            desktop.transcript_insert(field, "What grows in a shady garden?\n", "chat_user")
+            prompt = "What grows in a shady garden?"
+            response = "A fern is a great place to start."
+            desktop.transcript_insert(field, prompt + "\n", "chat_user")
             desktop.transcript_insert(field, "\n")
-            desktop.transcript_insert(field, "Frankesso\n", "chat_assistant", "chat_speaker")
-            desktop.transcript_insert(field, "A fern is a great place to start.\n", "chat_assistant")
-            assert field.get("1.0", "end-1c").startswith("You\nWhat grows")
-            assert "chat_speaker" in field.tag_names("1.0")
-            assert "chat_speaker" not in field.tag_names("2.0")
-            assert "chat_speaker" in field.tag_names("4.0")
+            desktop.transcript_insert(field, response + "\n", "chat_assistant")
+            assert field.get("1.0", "end-1c") == f"{prompt}\n\n{response}\n"
+            assert "chat_user" in field.tag_names("1.0")
+            assert "chat_assistant" in field.tag_names("3.0")
         else:
             field.insert("1.0", label)
         sample_text.append(field)
@@ -100,7 +99,9 @@ try:
         desktop.configure_transcript_tags(transcript, mode, transcript.winfo_width())
         assert transcript.tag_cget("chat_user", "justify") == "right"
         assert transcript.tag_cget("chat_assistant", "justify") == "left"
-        assert transcript.tag_cget("chat_user", "background") != transcript.cget("background")
+        user_fill = transcript.tag_cget("chat_user", "background")
+        assistant_fill = transcript.tag_cget("chat_assistant", "background")
+        assert user_fill == assistant_fill and user_fill != transcript.cget("background")
         root.update()
         try:
             powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
