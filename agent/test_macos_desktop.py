@@ -15,7 +15,7 @@ import run_agent
 
 class MacDesktopTests(unittest.TestCase):
     def test_drag_install_path_with_spaces(self):
-        app = Path("/Applications/Frankesso Local.app/Contents")
+        app = Path("/Applications/Frankesso Local.app/Contents").resolve()
         self.assertEqual(macos_desktop.bundle_runtime(app / "MacOS" / "Frankesso"),
                          app / "Resources" / "FrankessoRuntime")
         with self.assertRaisesRegex(RuntimeError, "Frankesso.app"):
