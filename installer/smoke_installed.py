@@ -51,7 +51,7 @@ try:
     for widget in root.winfo_children():
         widget.destroy()
     root.title("Frankesso chat surface smoke")
-    root.geometry("390x460+40+40")
+    root.geometry("450x540+40+40")
     fixture = ttk.Frame(root, style="Frankesso.TFrame", padding=16)
     fixture.pack(fill="both", expand=True)
     logos = {mode: tk.PhotoImage(file=str(desktop.theme_brand_asset(mode))).subsample(4, 4)
@@ -67,13 +67,24 @@ try:
             if disabled:
                 button.state(["disabled"])
     sample_text = []
-    for row, (label, height) in enumerate((("A synthetic transcript", 2), ("A synthetic draft message", 1)), 4):
+    for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
         panel.grid(row=row, column=0, columnspan=3, sticky="ew", pady=6)
         panel.columnconfigure(0, weight=1)
         field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
         field.grid(row=0, column=0, sticky="ew")
-        field.insert("1.0", label)
+        if row == 4:
+            desktop.transcript_insert(field, "You\n", "chat_user", "chat_speaker")
+            desktop.transcript_insert(field, "What grows in a shady garden?\n", "chat_user")
+            desktop.transcript_insert(field, "\n")
+            desktop.transcript_insert(field, "Frankesso\n", "chat_assistant", "chat_speaker")
+            desktop.transcript_insert(field, "A fern is a great place to start.\n", "chat_assistant")
+            assert field.get("1.0", "end-1c").startswith("You\nWhat grows")
+            assert "chat_speaker" in field.tag_names("1.0")
+            assert "chat_speaker" not in field.tag_names("2.0")
+            assert "chat_speaker" in field.tag_names("4.0")
+        else:
+            field.insert("1.0", label)
         sample_text.append(field)
     root.deiconify()
     root.lift()
@@ -84,6 +95,12 @@ try:
         header_art.configure(image=logos[mode])
         for field in sample_text:
             field.configure(**desktop.chat_text_colors(mode))
+        root.update()
+        transcript = sample_text[0]
+        desktop.configure_transcript_tags(transcript, mode, transcript.winfo_width())
+        assert transcript.tag_cget("chat_user", "justify") == "right"
+        assert transcript.tag_cget("chat_assistant", "justify") == "left"
+        assert transcript.tag_cget("chat_user", "background") != transcript.cget("background")
         root.update()
         try:
             powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"

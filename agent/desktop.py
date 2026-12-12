@@ -374,6 +374,26 @@ def chat_text_colors(mode="light"):
                 highlightthickness=0, borderwidth=0, relief="flat")
 
 
+def configure_transcript_tags(output, mode, width, family="Segoe UI"):
+    """Style turns without replacing the plain, selectable text transcript."""
+    page, text = theme_colors(mode)
+    user_inset = round(width * 0.33)
+    assistant_inset = round(width * 0.12)
+    output.tag_configure("chat_user", justify="right", lmargin1=user_inset,
+                         lmargin2=user_inset, rmargin=8, background=blend(text, page, 0.12))
+    output.tag_configure("chat_assistant", justify="left", lmargin1=8,
+                         lmargin2=8, rmargin=assistant_inset, background=page)
+    output.tag_configure("chat_speaker", font=(family, 11, "bold"))
+    output.tag_raise("sel")
+
+
+def transcript_insert(output, text, *tags):
+    output.configure(state="normal")
+    output.insert("end", text, tags)
+    output.see("end")
+    output.configure(state="disabled")
+
+
 def launch(tk, ttk, installed=False):
     root = tk.Tk()
     root.title("Frankesso")
@@ -427,27 +447,31 @@ def launch(tk, ttk, installed=False):
     buttons.grid(row=6, column=0, sticky="ew", pady=(8, 0))
 
     def render_theme(new_mode):
+        nonlocal mode
+        mode = new_mode
         apply_chat_theme(root, ttk, new_mode, tk)
         brand.configure(image=logos[new_mode])
         for widget in (output, entry):
             widget.configure(**chat_text_colors(new_mode))
 
+        configure_transcript_tags(output, mode, output.winfo_width())
+
+    output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width), add="+")
+    configure_transcript_tags(output, mode, output.winfo_width())
     watch_system_theme(root, mode, render_theme)
     pending_after = None
 
-    def insert_text(text):
-        output.configure(state="normal")
-        output.insert("end", text)
-        output.see("end")
-        output.configure(state="disabled")
-
     def append(speaker, text):
-        insert_text(f"{speaker}\n{text}\n\n")
+        role = "chat_user" if speaker == "You" else "chat_assistant"
+        transcript_insert(output, speaker + "\n", role, "chat_speaker")
+        transcript_insert(output, text + "\n", role)
+        transcript_insert(output, "\n")
 
     def finish_reply(keep):
         nonlocal pending_after
         pending_after = None
-        insert_text("\n\n")
+        transcript_insert(output, "\n", "chat_assistant")
+        transcript_insert(output, "\n")
         send_button.configure(text="Send", command=send)
         available(False)
         worker.inbox.put(keep)
@@ -462,14 +486,14 @@ def launch(tk, ttk, installed=False):
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
         status.set("Replying offline…")
-        insert_text("Frankesso\n")
+        transcript_insert(output, "Frankesso\n", "chat_assistant", "chat_speaker")
         send_button.configure(text="Stop", command=stop_reply)
         send_button.state(["!disabled"])
 
         def tick():
             nonlocal pending_after, piece
             if piece:
-                insert_text(piece)
+                transcript_insert(output, piece, "chat_assistant")
             piece = next(chunks, "")
             if piece:
                 pending_after = root.after(REPLY_INTERVAL_MS, tick)
