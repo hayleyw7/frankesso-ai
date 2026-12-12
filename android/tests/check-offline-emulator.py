@@ -66,8 +66,10 @@ def ask(query):
 
 ask("test")
 signal = "Signal received from the other side. Something knocked back. ☕"
-reply_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == f"Frankesso\n{signal}"), 15)
-user_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == "You\ntest"), 15)
+reply_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == signal
+                                        and n.get("content-desc") == f"Frankesso: {signal}"), 15)
+user_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == "test"
+                                        and n.get("content-desc") == "You: test"), 15)
 assert int(re.findall(r"\d+", reply_node.get("bounds"))[0]) < int(re.findall(r"\d+", user_node.get("bounds"))[0])
 adb("shell", "cmd", "uimode", "night", "yes")
 assert_system_palette((10, 9, 9))
@@ -87,8 +89,9 @@ def completed(nodes):
     if any(t.startswith(errors) for t in texts):
         raise RuntimeError("Offline generation did not complete: " + repr(texts))
     if "Ready." in texts:
-        if "You\nName a flower." in texts and any(
-                t.startswith("Frankesso\n") and t.split("\n", 1)[1].strip() for t in texts):
+        if "Name a flower." in texts and any(
+                n.get("content-desc", "").startswith("Frankesso: ") and n.get("text", "").strip()
+                for n in nodes):
             return True
 
 
@@ -108,5 +111,5 @@ for query, response in (
 ):
     ask(query)
     wait_for(lambda nodes: find(nodes, lambda n: (
-        f"Frankesso\n{response}" == n.get("text", ""))), 15)
+        response == n.get("text", "") and n.get("content-desc") == f"Frankesso: {response}")), 15)
 print("All eight deterministic persona replies work in Android with radios disabled.")

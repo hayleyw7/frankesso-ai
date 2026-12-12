@@ -10,9 +10,6 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.StyleSpan;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -366,9 +363,8 @@ public final class MainActivity extends Activity {
 
     private void setBubbleText(TextView bubble, boolean user, String message) {
         String speaker = user ? "You" : "Frankesso";
-        SpannableString text = new SpannableString(speaker + "\n" + message);
-        text.setSpan(new StyleSpan(Typeface.BOLD), 0, speaker.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        bubble.setText(text);
+        bubble.setText(message);
+        bubble.setContentDescription(speaker + ": " + message);
     }
 
     private void applyBubbleTheme(TextView bubble, boolean user) {
