@@ -12,7 +12,7 @@ The workflow skips the Android emulator test when the runner cannot access KVM. 
 
 Debug builds from independent CI runners may have different signing certificates and may not update an existing debug installation in place. This workflow is for development verification, not a public download or signed production update channel.
 
-The app uses the Windows chat layout: status above the transcript, a separate multiline **Message** field, and **Clear** and **Send** underneath. On a physical keyboard, Enter sends and Shift+Enter inserts a line break. On a phone keyboard, use the **Send** button.
+The app uses the Windows chat layout: status above the transcript, a separate multiline **Message** field, and two icons underneath: the trash can (**Clear**) on the left and the up arrow (**Send**) on the right. The arrow becomes a square (**Stop**) during a reply. On a physical keyboard, Enter sends and Shift+Enter inserts a line break. On a phone keyboard, use the **Send** button.
 
 ## What Clear does
 

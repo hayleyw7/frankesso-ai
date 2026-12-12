@@ -19,6 +19,7 @@ import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,8 +56,8 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private EditText composer;
     private Button retryButton;
-    private Button clearButton;
-    private Button sendButton;
+    private ImageButton clearButton;
+    private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
     private ReplyInProgress generation;
@@ -152,9 +153,8 @@ public final class MainActivity extends Activity {
         page.addView(composer, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout actions = row();
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        clearButton = actionButton(false);
-        clearButton.setText("Clear");
+        clearButton = iconButton(false);
+        setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
         clearButton.setOnClickListener(v -> {
             chat.clear();
             transcript.removeAllViews();
@@ -162,8 +162,11 @@ public final class MainActivity extends Activity {
             composer.setText("");
         });
         actions.addView(clearButton);
-        sendButton = actionButton(true);
-        sendButton.setText("Send");
+        View gap = new View(this);
+        gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        actions.addView(gap, new LinearLayout.LayoutParams(0, 0, 1));
+        sendButton = iconButton(true);
+        setActionIcon(sendButton, R.drawable.chat_send, "Send");
         sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
         actions.addView(sendButton);
         page.addView(actions);
@@ -334,7 +337,8 @@ public final class MainActivity extends Activity {
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
         clearButton.setEnabled(ready && !busy);
-        sendButton.setText(generation == null ? "Send" : "Stop");
+        if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
+        else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
         sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
         composer.setEnabled(ready && !busy);
     }
@@ -434,7 +438,7 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (Button button : new Button[]{retryButton, clearButton, sendButton}) {
+        for (View button : new View[]{retryButton, clearButton, sendButton}) {
             applyButtonTheme(button, button == sendButton);
         }
 
@@ -481,10 +485,28 @@ public final class MainActivity extends Activity {
         return button;
     }
 
-    private void applyButtonTheme(Button button, boolean primary) {
+    private ImageButton iconButton(boolean primary) {
+        ImageButton button = new ImageButton(this);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(dp(48), dp(48));
+        space.setMargins(dp(4), dp(4), dp(4), dp(4));
+        button.setLayoutParams(space);
+        applyButtonTheme(button, primary);
+        return button;
+    }
+
+    private void setActionIcon(ImageButton button, int resource, String label) {
+        button.setImageResource(resource);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+    }
+
+    private void applyButtonTheme(View button, boolean primary) {
         int[][] states = {{-android.R.attr.state_enabled}, {}};
-        button.setTextColor(new ColorStateList(states,
-                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()}));
+        ColorStateList content = new ColorStateList(states,
+                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()});
+        if (button instanceof Button) ((Button) button).setTextColor(content);
+        if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
         GradientDrawable disabled = surface(backgroundColor());
         disabled.setStroke(dp(1), getColor(dark
                 ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
