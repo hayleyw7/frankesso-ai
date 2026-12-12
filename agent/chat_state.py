@@ -95,6 +95,16 @@ class ChatState:
         if chat_id == self.chat_id:
             self.new()
 
+    def clear_current(self):
+        """Remove only the active chat, leaving explicitly saved notes untouched."""
+        path = self._path(self._chat_file(self.chat_id))
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            if not self.messages:
+                return
+        self.new()
+
     def chats(self):
         self.check(self.root)
         chats = []

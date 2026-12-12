@@ -160,6 +160,51 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("synthetic garden runtime failed", server.startup_log)
         self.assertFalse(server.log_path.exists())
 
+    def test_clear_removes_only_the_active_chat_and_its_context(self):
+        with TemporaryDirectory() as folder:
+            store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
+            request = Mock(return_value={"content": "Use clay pots."})
+            chat = desktop.Chat(request, state=store)
+            empty_id = store.chat_id
+            chat.clear()
+            self.assertEqual(store.chat_id, empty_id)
+            self.assertEqual(store.chats(), [])
+            chat.record("Keep this chat", "Kept.")
+            other_id = store.chat_id
+            chat.new()
+            note_id, _ = store.remember("Keep this saved note.")
+            chat.record("Remove this chat", "Removed.")
+            active_id = store.chat_id
+            chat.pending = ("Partial prompt", "Partial response")
+            chat.clear()
+            self.assertNotEqual(store.chat_id, active_id)
+            self.assertIsNone(chat.pending)
+            self.assertEqual(store.messages, [])
+            self.assertEqual([row[0] for row in store.chats()], [other_id])
+            self.assertEqual(store.notes(), [{"id": note_id, "text": "Keep this saved note."}])
+            chat.ask("What can I plant?")
+            messages = json.dumps(request.call_args.args[0], ensure_ascii=False)
+            self.assertIn("Keep this saved note.", messages)
+            self.assertNotIn("Remove this chat", messages)
+            self.assertNotIn("Keep this chat", messages)
+            self.assertNotIn("Partial prompt", messages)
+
+    def test_clear_failure_keeps_current_chat_and_context(self):
+        with TemporaryDirectory() as folder:
+            store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
+            chat = desktop.Chat(state=store)
+            chat.record("Keep this if deletion fails", "Still here.")
+            current = store.chat_id
+            original = list(store.messages)
+            chat.pending = ("Partial prompt", "Partial reply")
+            with patch.object(Path, "unlink", side_effect=PermissionError("blocked")):
+                with self.assertRaises(PermissionError):
+                    chat.clear()
+            self.assertEqual(store.chat_id, current)
+            self.assertEqual(store.messages, original)
+            self.assertEqual(store._chat(current), original)
+            self.assertEqual(chat.pending, ("Partial prompt", "Partial reply"))
+
     def test_system_theme_updates_without_manual_override(self):
         root = Mock()
         render = Mock()
