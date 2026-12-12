@@ -28,6 +28,26 @@ class MacDesktopTests(unittest.TestCase):
             self.assertEqual(chat_state.state_root(),
                              Path("/Users/example/Library/Application Support/Frankesso/chat-state"))
 
+    def test_clear_removes_only_current_chat_from_mac_app_support(self):
+        with TemporaryDirectory() as home, \
+                patch.object(chat_state.sys, "platform", "darwin"), \
+                patch.object(Path, "home", return_value=Path(home)):
+            root = chat_state.state_root()
+            state = chat_state.ChatState(root, lambda path: None)
+            state.save_turn("Keep this conversation", "Kept")
+            previous = state.chat_id
+            state.remember("Keep this note")
+            state.new()
+            state.save_turn("Clear this conversation", "Clear me")
+            current = state.chat_id
+            state.clear_current()
+            self.assertFalse((root / f"chat-{current}.json").exists())
+            self.assertEqual(state.messages, [])
+            self.assertNotEqual(state.chat_id, current)
+            reopened = chat_state.ChatState(root, lambda path: None)
+            self.assertEqual(reopened.chats(), [(previous, "Keep this conversation")])
+            self.assertEqual([note["text"] for note in reopened.notes()], ["Keep this note"])
+
     def test_bundled_mac_worker_uses_local_model_without_windows_cpu_probe(self):
         with TemporaryDirectory() as folder, \
                 patch.object(desktop, "require_avx2", side_effect=AssertionError("Windows-only")), \

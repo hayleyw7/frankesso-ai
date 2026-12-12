@@ -7,7 +7,6 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-import sys
 import uuid
 
 ID = re.compile(r"[0-9a-f]{32}")
@@ -97,6 +96,16 @@ class ChatState:
         self._path(name).unlink(missing_ok=False)
         if chat_id == self.chat_id:
             self.new()
+
+    def clear_current(self):
+        """Remove only the active chat, leaving explicitly saved notes untouched."""
+        path = self._path(self._chat_file(self.chat_id))
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            if not self.messages:
+                return
+        self.new()
 
     def chats(self):
         self.check(self.root)

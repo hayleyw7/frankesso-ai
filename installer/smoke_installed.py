@@ -171,13 +171,24 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert "Name one common plant." in transcript
         assert "Signal received" not in transcript
         assert note_id in ask("/memories")
-        assert ask("Forget " + note_id) == "Note removed. Saved chats are unchanged."
-        assert ask("/memories") == "No saved notes."
         # A fresh object reads persisted chat data without the active UX state.
         saved = desktop.Chat(state=chat_state.ChatState(
             chat_state.state_root(), desktop.agent.Controller._check_components))
         assert "Name one common plant." in saved.ask("/open " + chat_id)
-        assert saved.ask("/delete " + chat_id) == "Chat deleted."
+        worker.inbox.put(None)
+        assert worker.outbox.get(timeout=20)[0] == "ready"
+        ask("test", progressive=True)
+        other_id = next(line.split()[0] for line in ask("/chats").splitlines()
+                        if not line.startswith(chat_id))
+        assert "Name one common plant." in ask("/open " + chat_id)
+        worker.inbox.put(desktop.CLEAR_CHAT)
+        assert worker.outbox.get(timeout=20)[0] == "cleared"
+        assert chat_id not in ask("/chats")
+        assert other_id in ask("/chats")
+        assert note_id in ask("/memories")
+        assert ask("Forget " + note_id) == "Note removed. Saved chats are unchanged."
+        assert ask("/memories") == "No saved notes."
+        assert saved.ask("/delete " + other_id) == "Chat deleted."
     finally:
         worker.close()
         worker.thread.join(30)
