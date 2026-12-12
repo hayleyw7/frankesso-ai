@@ -6,13 +6,17 @@ Frankesso v2 for Android is **offline-only**. The text chat app runs its bundled
 
 1. Download and install the APK. It is roughly 500 MB because the model is included. The GitHub Actions test artifact is a direct debug APK download for signed-in GitHub users, not a production distribution.
 2. Open **Frankesso** from the app launcher. On first launch, it prepares and verifies its bundled model automatically, with progress. No model picker, separate download, or import is needed. The initial private model copy needs **at least 525 MB free after installing**; if storage is low, free some space and tap **Retry setup**.
-3. Start chatting when the status says **Ready.** Replies appear as they’re generated. Tap **Stop** to end a reply; a one-minute limit protects against a slow or stalled generation. **New chat** clears the visible transcript and in-memory context. Chats are not synced or saved; the small model can get answers wrong and uses a short context. Desktop file tools are not included.
+3. Start chatting when the status says **Ready.** Replies appear as they’re generated. Tap **Stop** to end a reply; a one-minute limit protects against a slow or stalled generation. The small model can get answers wrong and uses a short context. Desktop file tools are not included.
 
 The workflow skips the Android emulator test when the runner cannot access KVM. A passing build with that warning does not verify launch or chat on Android; use the airplane-mode phone check below.
 
 Debug builds from independent CI runners may have different signing certificates and may not update an existing debug installation in place. This workflow is for development verification, not a public download or signed production update channel.
 
-The app uses the Windows chat layout: status above the transcript, a separate multiline **Message** field, and **New chat** and **Send** underneath. On a physical keyboard, Enter sends and Shift+Enter inserts a line break. On a phone keyboard, use the **Send** button.
+The app uses the Windows chat layout: status above the transcript, a separate multiline **Message** field, and **Clear** and **Send** underneath. On a physical keyboard, Enter sends and Shift+Enter inserts a line break. On a phone keyboard, use the **Send** button.
+
+## What Clear does
+
+Tap **Clear** to erase the conversation on screen and make Frankesso forget it. Your next message starts with no context from that chat. Frankesso for Android doesn’t save or sync chats, so you can’t reopen a cleared conversation. Clearing a chat doesn’t remove the bundled model.
 
 ## Build
 
@@ -31,6 +35,8 @@ python3 android/scripts/bundled_model.py verify-apk android/app/build/outputs/ap
 1. Install the debug APK on an ARM64 test phone without Frankesso app data. Turn on airplane mode and turn Wi-Fi off **before opening it for the first time**, so the test verifies a genuinely offline first launch.
 2. Open **Frankesso** from the launcher. Observe **Preparing offline chat**, then **Ready.** without any account, import, or download prompt. Ask a new ordinary question, such as “Suggest a name for a tiny herb garden.” A generated reply, not the deterministic `test` response, verifies local inference.
 3. Ask for a longer answer and tap **Stop** when text starts appearing. Verify the partial reply stays visible and a new message can be sent. Force-stop and reopen while offline, send another ordinary question, and confirm the app reuses its prepared model. On a separate low-storage test device, check that first launch explains the space required and that Retry succeeds after space is available.
+
+4. Tap **Clear**. Check that the transcript is empty, then ask a follow-up that depends on a detail from the cleared chat and verify Frankesso no longer has that context.
 
 ## Included components
 
