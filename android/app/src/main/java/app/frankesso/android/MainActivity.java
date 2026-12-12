@@ -105,7 +105,7 @@ public final class MainActivity extends Activity {
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
-        subtitle = label("Offline chat", 13);
+        subtitle = label(getString(R.string.offline_chat_label), 13);
         brand.addView(subtitle);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(header);
@@ -374,8 +374,12 @@ public final class MainActivity extends Activity {
     private void applyBubbleTheme(TextView bubble, boolean user) {
         bubble.setTextColor(foregroundColor());
         bubble.setHighlightColor(feedbackColor());
-        int fill = user ? feedbackColor() : ((foregroundColor() & 0x00ffffff) | 0x18000000);
-        bubble.setBackground(surface(fill));
+        GradientDrawable shape = surface(feedbackColor());
+        if (!user) {
+            shape.setStroke(dp(1), getColor(dark
+                    ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
+        }
+        bubble.setBackground(shape);
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
     }
 
