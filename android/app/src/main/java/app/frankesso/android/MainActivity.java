@@ -157,7 +157,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions = row();
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         clearButton = actionButton(false);
-        clearButton.setText("New chat");
+        clearButton.setText("Clear chat");
         clearButton.setOnClickListener(v -> {
             chat.clear();
             transcript.removeAllViews();
@@ -278,7 +278,7 @@ public final class MainActivity extends Activity {
             } catch (TimeoutException e) {
                 onUi(() -> finishReply(reply, "", "Reply stopped at the one-minute limit. Try a shorter message."));
             } catch (RuntimeException | LinkageError e) {
-                onUi(() -> finishReply(reply, "", "Couldn’t generate a reply. Try a shorter message or start a new chat."));
+                onUi(() -> finishReply(reply, "", "Couldn’t generate a reply. Try a shorter message or clear the chat."));
             }
         });
     }
