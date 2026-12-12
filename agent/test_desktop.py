@@ -281,6 +281,18 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual(disabled(0, 0), (*desktop.rgb(page), 255))
                 self.assertNotEqual(surface["focus"], surface["normal"])
 
+    def test_action_icons_have_transparent_dpi_scaled_surfaces(self):
+        import zlib
+        icons = [desktop.action_icon_png(action, desktop.INK, 150)
+                 for action in ("send", "clear", "stop")]
+        self.assertEqual(len(set(icons)), 3)
+        for icon in icons:
+            self.assertEqual(struct.unpack(">II", icon[16:24]), (36, 36))
+            size = struct.unpack(">I", icon[33:37])[0]
+            raw = zlib.decompress(icon[41:41 + size])
+            self.assertEqual(raw[4], 0)
+            self.assertIn(255, (raw[y * 145 + x * 4 + 4] for y in range(36) for x in range(36)))
+
     def test_chat_panels_have_rounded_surfaces_in_both_themes(self):
         for mode in ("light", "dark"):
             page, foreground = desktop.theme_colors(mode)

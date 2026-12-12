@@ -231,6 +231,10 @@ BUTTON_WIDTH = 112
 BUTTON_GAP = 8
 PRIMARY_BUTTON_STYLE = "Frankesso.Primary.TButton"
 SECONDARY_BUTTON_STYLE = "Frankesso.Secondary.TButton"
+ACTION_SIZE = 48
+ACTION_PRIMARY_STYLE = "Frankesso.ActionPrimary.TButton"
+ACTION_SECONDARY_STYLE = "Frankesso.ActionSecondary.TButton"
+ACTION_LABELS = {"send": "Send", "clear": "Clear", "stop": "Stop"}
 DISABLED_OUTLINE_ALPHA = 0x4D / 255
 DISABLED_LABEL_ALPHA = 0xB3 / 255
 CHAT_RADIUS = 10
@@ -281,25 +285,138 @@ def rounded_png(fill, outline=None, scale=100, width=BUTTON_WIDTH,
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def button_surfaces(page, foreground, primary, scale=100):
+@lru_cache(maxsize=32)
+def action_icon_png(action, color, scale=100):
+    """Rasterize crisp stroke icons into a transparent, DPI-scaled Tk image."""
+    strokes = {
+        "send": ((12, 19, 12, 5), (12, 5, 6, 11), (12, 5, 18, 11)),
+        "clear": ((5, 7, 19, 7), (9, 5, 15, 5), (7, 7, 8, 19),
+                  (8, 19, 16, 19), (16, 19, 17, 7), (10.5, 10, 11, 16),
+                  (13.5, 10, 13, 16)),
+        "stop": ((8, 8, 16, 8), (16, 8, 16, 16), (16, 16, 8, 16),
+                 (8, 16, 8, 8)),
+    }[action]
+
+    def distance(x, y, stroke):
+        ax, ay, bx, by = stroke
+        dx, dy = bx - ax, by - ay
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+    factor = scale / 100
+    w = round(24 * factor)
+    ink = rgb(color)
+    rows = bytearray()
+    for iy in range(w):
+        rows.append(0)
+        for ix in range(w):
+            x, y = (ix + .5) / factor, (iy + .5) / factor
+            signed_distance = min(distance(x, y, stroke) for stroke in strokes) - 1
+            if action == "stop" and 8 <= x <= 16 and 8 <= y <= 16:
+                signed_distance = -1
+            coverage = max(0, min(1, .5 - signed_distance * factor))
+            rows.extend((*ink, round(255 * coverage)))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, w, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def apply_action_icons(root, tk, page, foreground, scale):
+    images = getattr(root, "_frankesso_action_icons", {})
+    for action in ACTION_LABELS:
+        states = images.setdefault(action, {})
+        normal = foreground if action == "clear" else page
+        for state, color in (("normal", normal), ("disabled", blend(foreground, page, DISABLED_LABEL_ALPHA))):
+            data = base64.b64encode(action_icon_png(action, color, scale)).decode("ascii")
+            if state in states:
+                states[state].configure(data=data)
+            else:
+                states[state] = tk.PhotoImage(master=root, data=data)
+    root._frankesso_action_icons = images
+
+
+def describe_action_button(tk, button):
+    """Show the retained control name on pointer hover or keyboard focus."""
+    pending = tooltip = None
+
+    def hide(_event=None):
+        nonlocal pending, tooltip
+        if pending is not None:
+            button.after_cancel(pending)
+            pending = None
+        if tooltip is not None:
+            tooltip.destroy()
+            tooltip = None
+
+    def show():
+        nonlocal pending, tooltip
+        pending = None
+        tooltip = tk.Toplevel(button)
+        tooltip.withdraw()
+        tooltip.overrideredirect(True)
+        tooltip.transient(button.winfo_toplevel())
+        colors = ttk_colors()
+        tk.Label(tooltip, text=button.cget("text"), background=colors[1], foreground=colors[0],
+                 padx=7, pady=3).pack()
+        tooltip.update_idletasks()
+        x = max(0, button.winfo_rootx() + (button.winfo_width() - tooltip.winfo_reqwidth()) // 2)
+        y = max(0, button.winfo_rooty() - tooltip.winfo_reqheight() - 4)
+        tooltip.geometry(f"+{x}+{y}")
+        tooltip.deiconify()
+
+    def ttk_colors():
+        parent = button.winfo_toplevel()
+        background = parent.cget("background")
+        return theme_colors("dark" if background.upper() == INK else "light")
+
+    def schedule(_event=None):
+        nonlocal pending
+        hide()
+        pending = button.after(650, show)
+
+    for event in ("<Enter>", "<FocusIn>"):
+        button.bind(event, schedule, add="+")
+    for event in ("<Leave>", "<FocusOut>", "<ButtonPress>", "<Destroy>"):
+        button.bind(event, hide, add="+")
+
+
+def configure_action_button(root, button, action, command):
+    images = root._frankesso_action_icons[action]
+    button.configure(text=ACTION_LABELS[action], compound="image",
+                     image=(images["normal"], "disabled", images["disabled"]), command=command)
+
+
+def action_button(root, parent, ttk, tk, action, command):
+    style = ACTION_SECONDARY_STYLE if action == "clear" else ACTION_PRIMARY_STYLE
+    button = ttk.Button(parent, style=style)
+    configure_action_button(root, button, action, command)
+    describe_action_button(tk, button)
+    return button
+
+
+def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH):
     fill = foreground if primary else page
     stroke = None if primary else foreground
     disabled_ink = blend(foreground, page, DISABLED_OUTLINE_ALPHA)
     active = blend(page if primary else foreground, fill, .20 if foreground == CREAM else .14)
     return dict(
-        normal=rounded_png(fill, stroke, scale=scale, matte=page),
-        disabled=rounded_png(page, disabled_ink, scale=scale, matte=page),
-        active=rounded_png(active, stroke, scale=scale, matte=page),
-        focus=rounded_png(active, page if primary else foreground, scale=scale, matte=page),
+        normal=rounded_png(fill, stroke, scale=scale, width=width, matte=page),
+        disabled=rounded_png(page, disabled_ink, scale=scale, width=width, matte=page),
+        active=rounded_png(active, stroke, scale=scale, width=width, matte=page),
+        focus=rounded_png(active, page if primary else foreground, scale=scale, width=width, matte=page),
     )
 
 
 def apply_button_surfaces(root, ttk, tk, style, page, foreground):
     scale = round(root.winfo_fpixels("1i") * 100 / 96)
     images = getattr(root, "_frankesso_button_images", {})
-    for role in ("Primary", "Secondary"):
+    for role, primary, width in (("Primary", True, BUTTON_WIDTH), ("Secondary", False, BUTTON_WIDTH),
+                                 ("ActionPrimary", True, ACTION_SIZE), ("ActionSecondary", False, ACTION_SIZE)):
         image = images.setdefault(role, {})
-        for state, data in button_surfaces(page, foreground, role == "Primary", scale).items():
+        for state, data in button_surfaces(page, foreground, primary, scale, width).items():
             encoded = base64.b64encode(data).decode("ascii")
             if state in image:
                 image[state].configure(data=encoded)
@@ -318,6 +435,7 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
                 ]}),
             ]})])
     root._frankesso_button_images = images
+    apply_action_icons(root, tk, page, foreground, scale)
 
 
 def chat_surface_png(page, foreground, scale=100, input_field=False):
@@ -371,6 +489,8 @@ def apply_chat_theme(root, ttk, mode="light", tk=None):
     for name, background, foreground in (
         ("Frankesso.Primary.TButton", text, page),
         ("Frankesso.Secondary.TButton", page, text),
+        (ACTION_PRIMARY_STYLE, text, page),
+        (ACTION_SECONDARY_STYLE, page, text),
     ):
         style.configure(name, background=background, foreground=foreground, anchor="center",
                         padding=(12, 0))
@@ -492,7 +612,7 @@ def launch(tk, ttk, installed=False):
         pending_after = None
         transcript_insert(output, "\n", "chat_assistant")
         transcript_insert(output, "\n")
-        send_button.configure(text="Send", command=send)
+        configure_action_button(root, send_button, "send", send)
         available(False)
         worker.inbox.put(keep)
 
@@ -506,7 +626,7 @@ def launch(tk, ttk, installed=False):
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
         status.set("Replying offline…")
-        send_button.configure(text="Stop", command=stop_reply)
+        configure_action_button(root, send_button, "stop", stop_reply)
         send_button.state(["!disabled"])
 
         def tick():
@@ -569,12 +689,12 @@ def launch(tk, ttk, installed=False):
         status.set("Clearing this chat…")
         worker.inbox.put(CLEAR_CHAT)
 
-    send_button = ttk.Button(buttons, text="Send", style=PRIMARY_BUTTON_STYLE, command=send)
+    send_button = action_button(root, buttons, ttk, tk, "send", send)
     send_button.pack(side="right")
     new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
     new_button.pack(side="right", padx=(0, BUTTON_GAP))
-    clear_button = ttk.Button(buttons, text="Clear", style=SECONDARY_BUTTON_STYLE, command=clear_chat)
-    clear_button.pack(side="right", padx=(0, BUTTON_GAP))
+    clear_button = action_button(root, buttons, ttk, tk, "clear", clear_chat)
+    clear_button.pack(side="left")
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)
