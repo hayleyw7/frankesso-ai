@@ -374,7 +374,8 @@ public final class MainActivity extends Activity {
     private void applyBubbleTheme(TextView bubble, boolean user) {
         bubble.setTextColor(foregroundColor());
         bubble.setHighlightColor(feedbackColor());
-        bubble.setBackground(user ? surface(feedbackColor()) : null);
+        int fill = user ? feedbackColor() : ((foregroundColor() & 0x00ffffff) | 0x18000000);
+        bubble.setBackground(surface(fill));
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
     }
 
