@@ -87,6 +87,30 @@ def smoke(package_root, tk, ttk):
             raise RuntimeError("Chat messages lost their role styling.")
         if transcript.get("1.0", "end-1c") != "Hello\n\nHi there\n":
             raise RuntimeError("The transcript text changed with the appearance.")
+        # Use the shared image-only ttk controls with the Mac Tk build.
+        toolbar = ttk.Frame(root, style="Frankesso.TFrame")
+        toolbar.pack(fill="x")
+        invoked = []
+        send = desktop.action_button(root, toolbar, ttk, tk, "send", lambda: invoked.append("send"))
+        send.pack(side="right")
+        new = ttk.Button(toolbar, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE)
+        new.pack(side="right")
+        clear = desktop.action_button(root, toolbar, ttk, tk, "clear", lambda: invoked.append("clear"))
+        clear.pack(side="left")
+        for mode in ("light", "dark"):
+            desktop.apply_chat_theme(root, ttk, mode, tk)
+            root.update_idletasks()
+            if not clear.winfo_x() < new.winfo_x() < send.winfo_x():
+                raise RuntimeError("Clear and Send do not flank the composer toolbar.")
+            for button, label in ((clear, "Clear"), (send, "Send")):
+                if button.cget("text") != label or button.cget("compound") != "image" or not button.cget("image"):
+                    raise RuntimeError(f"{label} is missing its icon or retained name.")
+        clear.invoke()
+        send.invoke()
+        desktop.configure_action_button(root, send, "stop", lambda: invoked.append("stop"))
+        send.invoke()
+        if send.cget("text") != "Stop" or invoked != ["clear", "send", "stop"]:
+            raise RuntimeError("Icon controls did not retain their callbacks.")
         root.update_idletasks()
     finally:
         root.destroy()

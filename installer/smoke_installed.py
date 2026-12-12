@@ -41,12 +41,27 @@ try:
     radio = ttk.Button(root, text="New chat", style="Frankesso.Secondary.TButton")
     radio.state(["disabled"])
     radio.pack()
-    action = ttk.Button(root, text="Send", style="Frankesso.Primary.TButton")
+    activations = []
+    action = desktop.action_button(root, root, ttk, tk, "send", lambda: activations.append("send"))
     action.pack()
+    clear = desktop.action_button(root, root, ttk, tk, "clear", lambda: activations.append("clear"))
+    clear.pack()
+    for control, label in ((action, "Send"), (clear, "Clear")):
+        assert str(control.cget("text")) == label
+        assert str(control.cget("compound")) == "image"
+        assert control.cget("image")
+    action.invoke()
+    clear.state(["disabled"])
+    clear.invoke()
+    desktop.configure_action_button(root, action, "stop", lambda: activations.append("stop"))
+    assert str(action.cget("text")) == "Stop"
+    action.invoke()
+    assert activations == ["send", "stop"]
     root.update()
     assert radio.winfo_reqheight() >= round(root.winfo_fpixels("1i") * 48 / 96)
-    assert radio.winfo_reqheight() == action.winfo_reqheight()
-    assert str(style.layout(desktop.PRIMARY_BUTTON_STYLE)[0][0]) == "Frankesso.RoundedPrimary"
+    assert radio.winfo_reqheight() == action.winfo_reqheight() == clear.winfo_reqheight()
+    assert action.winfo_reqwidth() < radio.winfo_reqwidth()
+    assert str(style.layout(desktop.ACTION_PRIMARY_STYLE)[0][0]) == "Frankesso.RoundedActionPrimary"
     # Capture only this synthetic application window; never the runner desktop.
     for widget in root.winfo_children():
         widget.destroy()
@@ -58,18 +73,22 @@ try:
              for mode in ("light", "dark")}
     assert all(photo.transparency_get(0, 0) for photo in logos.values())
     header_art = ttk.Label(fixture, style="Frankesso.TLabel", image=logos["light"])
-    header_art.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
+    header_art.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 10))
     for row, (label, disabled) in enumerate((("Ready", False), ("Starting model", True)), 1):
         ttk.Label(fixture, text=label, style="Frankesso.TLabel").grid(row=row, column=0, padx=(0, 12), sticky="w")
-        for col, (label, role) in enumerate((("New chat", "Secondary"), ("Send", "Primary")), 1):
-            button = ttk.Button(fixture, text=label, style=f"Frankesso.{role}.TButton")
+        examples = (
+            desktop.action_button(root, fixture, ttk, tk, "clear", lambda: None),
+            ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE),
+            desktop.action_button(root, fixture, ttk, tk, "send", lambda: None),
+        )
+        for col, button in enumerate(examples, 1):
             button.grid(row=row, column=col, padx=(0, 8), pady=4)
             if disabled:
                 button.state(["disabled"])
     sample_text = []
     for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
-        panel.grid(row=row, column=0, columnspan=3, sticky="ew", pady=6)
+        panel.grid(row=row, column=0, columnspan=4, sticky="ew", pady=6)
         panel.columnconfigure(0, weight=1)
         field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
         field.grid(row=0, column=0, sticky="ew")
