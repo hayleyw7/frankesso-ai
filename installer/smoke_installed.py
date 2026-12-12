@@ -120,7 +120,7 @@ try:
         assert transcript.tag_cget("chat_assistant", "justify") == "left"
         user_fill = transcript.tag_cget("chat_user", "background")
         assistant_fill = transcript.tag_cget("chat_assistant", "background")
-        assert user_fill == assistant_fill and user_fill != transcript.cget("background")
+        assert len({user_fill, assistant_fill, transcript.cget("background")}) == 3
         root.update()
         try:
             powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"

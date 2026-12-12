@@ -77,10 +77,9 @@ def smoke(package_root, tk, ttk):
             ):
                 raise RuntimeError("Chat bubbles are not on opposite sides.")
             user_fill = transcript.tag_cget("chat_user", "background")
-            if user_fill != transcript.tag_cget("chat_assistant", "background") or (
-                user_fill == transcript.cget("background")
-            ):
-                raise RuntimeError("Chat bubbles do not share a contrasting fill.")
+            assistant_fill = transcript.tag_cget("chat_assistant", "background")
+            if len({user_fill, assistant_fill, transcript.cget("background")}) != 3:
+                raise RuntimeError("Chat bubbles do not have distinct fills.")
         if "chat_user" not in transcript.tag_names("1.0") or (
             "chat_assistant" not in transcript.tag_names("3.0")
         ):
