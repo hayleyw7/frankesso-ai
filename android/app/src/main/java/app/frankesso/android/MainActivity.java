@@ -157,7 +157,7 @@ public final class MainActivity extends Activity {
         LinearLayout actions = row();
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         clearButton = actionButton(false);
-        clearButton.setText("Clear chat");
+        clearButton.setText("Clear");
         clearButton.setOnClickListener(v -> {
             chat.clear();
             transcript.removeAllViews();
