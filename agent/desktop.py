@@ -513,15 +513,16 @@ def chat_text_colors(mode="light"):
 def configure_transcript_tags(output, mode, width):
     """Align both filled turns while preserving the selectable Tk transcript."""
     page, text = theme_colors(mode)
-    fill = blend(text, page, 0.16)
+    user_fill = blend(text, page, 0.16)
+    assistant_fill = blend(text, page, 0.11)
     user_inset = round(width * 0.33)
     assistant_inset = round(width * 0.12)
     # Keep distinct role tags even though the visible speaker headings are gone.
-    bubble = dict(background=fill, spacing1=2, spacing3=2)
+    bubble = dict(spacing1=2, spacing3=2)
     output.tag_configure("chat_user", justify="right", lmargin1=user_inset,
-                         lmargin2=user_inset, rmargin=8, **bubble)
+                         lmargin2=user_inset, rmargin=8, background=user_fill, **bubble)
     output.tag_configure("chat_assistant", justify="left", lmargin1=8,
-                         lmargin2=8, rmargin=assistant_inset, **bubble)
+                         lmargin2=8, rmargin=assistant_inset, background=assistant_fill, **bubble)
     output.tag_raise("sel")
 
 def transcript_insert(output, text, *tags):
