@@ -62,6 +62,24 @@ def smoke(package_root, tk, ttk):
             logo = tk.PhotoImage(file=str(desktop.theme_brand_asset(mode)))
             if not logo.width():
                 raise RuntimeError("Missing launcher art.")
+        # Exercise the shared selectable transcript with the Mac font at a
+        # narrow width, then switch appearance without replacing its content.
+        transcript = tk.Text(root, wrap="word", font=("Helvetica Neue", 11), state="disabled")
+        transcript.pack(fill="both", expand=True)
+        desktop.configure_transcript_tags(transcript, "light", 430, family="Helvetica Neue")
+        desktop.transcript_insert(transcript, "You", "chat_user", "chat_speaker")
+        desktop.transcript_insert(transcript, "\nHello\n\n", "chat_user")
+        desktop.transcript_insert(transcript, "Frankesso", "chat_assistant", "chat_speaker")
+        desktop.transcript_insert(transcript, "\nHi there", "chat_assistant")
+        desktop.configure_transcript_tags(transcript, "dark", 430, family="Helvetica Neue")
+        if transcript.tag_cget("chat_user", "justify") != "right" or (
+            transcript.tag_cget("chat_assistant", "justify") != "left"
+        ):
+            raise RuntimeError("Chat speakers are not on opposite sides.")
+        if "bold" != root.tk.call("font", "actual", transcript.tag_cget("chat_speaker", "font"), "-weight"):
+            raise RuntimeError("Chat speaker labels are not bold.")
+        if transcript.get("1.0", "end-1c") != "You\nHello\n\nFrankesso\nHi there":
+            raise RuntimeError("Changing appearance did not preserve the transcript.")
         root.update_idletasks()
     finally:
         root.destroy()
