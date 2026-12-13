@@ -608,13 +608,15 @@ public final class MainActivity extends Activity {
         int charcoal = getColor(R.color.action_charcoal);
         int feedback = getColor(R.color.cream_feedback);
         boolean icon = button instanceof ImageButton;
+        int disabledInk = icon ? getColor(R.color.action_disabled_icon)
+                : (cream & 0x00ffffff) | 0x66000000;
         var content = new ColorStateList(new int[][]{disabledState, defaultState},
-                new int[]{(cream & 0x00ffffff) | 0x66000000, cream});
+                new int[]{disabledInk, cream});
         if (icon) ((ImageButton) button).setImageTintList(content);
         if (button instanceof Button) ((Button) button).setTextColor(content);
 
         int normalFill = primary ? charcoal : shell;
-        int disabledFill = primary ? (charcoal & 0x00ffffff) | 0xa3000000 : shell;
+        int disabledFill = primary ? getColor(R.color.action_disabled_fill) : shell;
         GradientDrawable focused = surface(normalFill);
         focused.setStroke(dp(2), cream);
         StateListDrawable fill = new StateListDrawable();
