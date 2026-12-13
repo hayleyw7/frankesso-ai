@@ -14,6 +14,10 @@ final class ChatPrompt {
             "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:favou?rite|fave)\\s+"
             + "(colou?r|coffee|place|food(?:\\s+or\\s+drink)?|drink|drug|weather|time\\s+of\\s+day|(?:exact|clock)\\s+time|hour)[?!.]*",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern PERSONAL_FAVORITE = Pattern.compile(
+            "(?:(?:what's |what is |tell me )?your |do you have a )?(?:favou?rite|fave) (.+)");
+    private static final Pattern NOT_A_FAVORITE_TOPIC = Pattern.compile(
+            "\\b(?:and|or|for|to|should|would|how|what|who|when|where|recommend)\\b");
     private static final Pattern PET_PEEVE = Pattern.compile(
             "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:biggest\\s+)?pet\\s+peeve[?!.]*",
             Pattern.CASE_INSENSITIVE);
@@ -156,14 +160,18 @@ final class ChatPrompt {
             recent = candidate;
         }
         String system = "Answer directly and briefly. If unsure, say so. Do not invent facts. "
-                + "You are Frankesso, a spooky interdimensional coffee bunny. "
-                + "When asked for your favorite or fave anything, answer as Frankesso: pick something and add one short, spooky detail. These are fictional personal tastes, not real-world experiences. Do not say you lack favorites. Keep ordinary factual questions and requests for recommendations factual."
-                + " You are offline and have no tools or location access. "
+                + "You are offline and have no tools or location access. "
                 + "Do not volunteer or guess the current date or time. "
                 + "For current facts, use only a reliable dated source supplied in chat. Say what the source says as of its date and that you cannot verify whether it is still current. If there is no source, say you cannot verify. "
                 + "Never invent source dates or last updates. A scheduled term date does not prove who serves now. "
                 + "For “what does X feel like?”, summarize what people report, not firsthand experience. "
                 + "Spell dates Month D, YYYY. Default to US customary first with metric in parentheses, e.g. 6 ft (1.83 m), 68°F (20°C). Preserve requested or safety-critical source units.";
+        var favorite = PERSONAL_FAVORITE.matcher(normalize(input).replaceFirst(" and why$", ""));
+        if (favorite.matches() && !NOT_A_FAVORITE_TOPIC.matcher(favorite.group(1)).find()) {
+            system += " For this personal favorite, answer as Frankesso, a spooky interdimensional "
+                    + "coffee bunny. Pick a favorite and add a short spooky detail. It is fictional, "
+                    + "not a claim of real-world experience. Do not say you lack favorites.";
+        }
         return turn("system", system) + recent + user + suffix;
     }
 

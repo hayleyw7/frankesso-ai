@@ -90,6 +90,9 @@ public final class AndroidHostChecks {
         check(ChatPrompt.personaReply("What's my fave coffee?") == null);
         check(ChatPrompt.personaReply("fave album?") == null);
         check(new ChatPrompt().format("fave album?").contains("answer as Frankesso"));
+        check(new ChatPrompt().format("What’s your favorite season and why?").contains("answer as Frankesso"));
+        check(!new ChatPrompt().format("What’s your favorite drug for a headache?").contains("answer as Frankesso"));
+        check(!new ChatPrompt().format("What is my favorite song?").contains("answer as Frankesso"));
         check("Caffeine.".equals(ChatPrompt.personaReply("What is your favourite drug?")));
         check("Caffeine.".equals(ChatPrompt.personaReply("favorite drug")));
         String fog = "Fog.";
