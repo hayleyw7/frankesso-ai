@@ -101,14 +101,10 @@ public final class MainActivity extends Activity {
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        page.addView(header);
-
-        LinearLayout statusRow = row();
-        statusRow.setPadding(0, dp(6), 0, dp(4));
-        status = label("", 14);
+        status = label("", 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        statusRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         clearButton = iconButton(false);
         setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
         clearButton.setOnClickListener(v -> {
@@ -120,8 +116,10 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams clearSpace = (LinearLayout.LayoutParams) clearButton.getLayoutParams();
         clearSpace.setMargins(0, 0, 0, 0);
         clearSpace.setMarginStart(dp(8));
-        statusRow.addView(clearButton);
-        page.addView(statusRow, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(clearButton);
+        LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
+        headerSpace.bottomMargin = dp(8);
+        page.addView(header, headerSpace);
 
         retryButton = actionButton(false);
         retryButton.setText("Retry setup");
@@ -507,6 +505,17 @@ public final class MainActivity extends Activity {
                 new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()});
         if (button instanceof Button) ((Button) button).setTextColor(content);
         if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
+        if (button == clearButton) {
+            StateListDrawable fill = new StateListDrawable();
+            fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
+                    surface(feedbackColor()));
+            fill.addState(new int[]{}, surface(android.graphics.Color.TRANSPARENT));
+            button.setBackgroundTintList(null);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedbackColor()),
+                    fill, surface(android.graphics.Color.WHITE)));
+            button.setPadding(dp(12), 0, dp(12), 0);
+            return;
+        }
         GradientDrawable disabled = surface(backgroundColor());
         disabled.setStroke(dp(1), getColor(dark
                 ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));

@@ -53,7 +53,13 @@ assert composer_bounds[1::2] == send_bounds[1::2]            # Send matches the 
 status_control = find(controls, lambda n: n.get("text") == "Ready.")
 assert status_control is not None
 status_bounds = list(map(int, re.findall(r"\d+", status_control.get("bounds"))))
-assert status_bounds[2] <= clear_bounds[0] and clear_bounds[3] < composer_bounds[1]
+title_control = find(controls, lambda n: n.get("text") == "Frankesso")
+assert title_control is not None
+title_bounds = list(map(int, re.findall(r"\d+", title_control.get("bounds"))))
+assert status_bounds[0] == title_bounds[0] and title_bounds[3] <= status_bounds[1]
+assert title_bounds[2] <= clear_bounds[0]
+assert title_bounds[1] < clear_bounds[3] and clear_bounds[1] < title_bounds[3]
+assert clear_bounds[3] < composer_bounds[1]
 
 
 def assert_system_palette(expected):
