@@ -31,7 +31,6 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -62,9 +61,7 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private EditText composer;
     private Button retryButton;
-    private ImageButton clearButton;
     private ImageButton newButton;
-    private ImageButton historyButton;
     private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
@@ -114,9 +111,7 @@ public final class MainActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        historyButton = headerIcon(header, R.drawable.chat_history, "Saved chats", this::showSavedChats);
         newButton = headerIcon(header, R.drawable.chat_new, "New chat", this::startNewChat);
-        clearButton = headerIcon(header, R.drawable.chat_clear, "Delete chat", this::confirmDeleteChat);
         LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
         headerSpace.bottomMargin = dp(8);
         page.addView(header, headerSpace);
@@ -167,6 +162,15 @@ public final class MainActivity extends Activity {
         sendSpace.setMargins(0, 0, 0, 0);
         sendSpace.setMarginStart(dp(8));
         composeRow.addView(sendButton);
+        sendButton.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                             oldLeft, oldTop, oldRight, oldBottom) -> {
+            int height = bottom - top;
+            LinearLayout.LayoutParams size = (LinearLayout.LayoutParams) newButton.getLayoutParams();
+            if (height > 0 && size.height != height) {
+                size.height = height;
+                newButton.setLayoutParams(size);
+            }
+        });
         LinearLayout.LayoutParams composerSpace = new LinearLayout.LayoutParams(-1, -2);
         composerSpace.topMargin = dp(12);
         page.addView(composeRow, composerSpace);
@@ -178,7 +182,7 @@ public final class MainActivity extends Activity {
             String previous = archive.active();
             if (previous != null) showChat(previous, archive.load(previous));
         } catch (IOException e) {
-            new AlertDialog.Builder(this).setMessage("Could not reopen the current saved chat.")
+            new AlertDialog.Builder(this).setMessage("Could not restore your current chat.")
                     .setPositiveButton("OK", null).show();
         }
     }
@@ -189,7 +193,7 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams space = (LinearLayout.LayoutParams) button.getLayoutParams();
         space.setMargins(0, 0, 0, 0);
-        space.gravity = Gravity.BOTTOM;
+        space.gravity = Gravity.TOP;
         header.addView(button);
         return button;
     }
@@ -244,60 +248,16 @@ public final class MainActivity extends Activity {
     }
 
     private void startNewChat() {
-        if (!ready || busy || !saveChat()) return;
-        try {
-            archive.activate(null);
-            showChat(null, new ArrayList<>());
-        } catch (IOException e) {
-            status.setText("Could not start a new chat.");
-        }
-    }
-
-    private void showSavedChats() {
-        if (!ready || busy || !saveChat()) return;
-        try {
-            List<ChatArchive.Entry> saved = archive.list();
-            var dialog = new AlertDialog.Builder(this).setTitle("Saved chats")
-                    .setNegativeButton("Close", null);
-            if (saved.isEmpty()) {
-                dialog.setMessage("No saved chats yet. Chats are saved on this device.").show();
-                return;
-            }
-            String[] labels = new String[saved.size()];
-            for (int i = 0; i < saved.size(); i++) {
-                ChatArchive.Entry entry = saved.get(i);
-                Date updated = new Date(entry.updated);
-                labels[i] = entry.title + "\n" + DateFormat.getDateFormat(this).format(updated)
-                        + " " + DateFormat.getTimeFormat(this).format(updated)
-                        + (entry.id.equals(activeChatId) ? " · Current chat" : "");
-            }
-            dialog.setItems(labels, (ignored, index) -> {
-                String id = saved.get(index).id;
-                if (id.equals(activeChatId)) return;
-                try {
-                    var turns = archive.load(id);
-                    archive.activate(id);
-                    showChat(id, turns);
-                } catch (IOException e) {
-                    status.setText("Could not reopen that saved chat.");
-                }
-            }).show();
-        } catch (IOException e) {
-            status.setText("Could not load saved chats.");
-        }
-    }
-
-    private void confirmDeleteChat() {
         if (!ready || busy || currentTurns.isEmpty()) return;
-        new AlertDialog.Builder(this).setTitle("Delete this chat?")
-                .setMessage("This permanently deletes this chat from this device. Other saved chats stay.")
+        new AlertDialog.Builder(this).setTitle("Start a new chat?")
+                .setMessage("This erases the current conversation. You can't reopen it.")
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Delete", (dialog, button) -> {
+                .setPositiveButton("New chat", (dialog, button) -> {
                     try {
                         archive.delete(activeChatId);
                         showChat(null, new ArrayList<>());
                     } catch (IOException e) {
-                        status.setText("Could not delete this chat.");
+                        status.setText("Could not start a new chat. Your conversation was kept.");
                     }
                 }).show();
     }
@@ -464,9 +424,7 @@ public final class MainActivity extends Activity {
 
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
-        clearButton.setEnabled(ready && !busy && !currentTurns.isEmpty());
-        newButton.setEnabled(ready && !busy);
-        historyButton.setEnabled(ready && !busy);
+        newButton.setEnabled(ready && !busy && !currentTurns.isEmpty());
         if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
         else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
         sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
@@ -565,7 +523,7 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (View button : new View[]{retryButton, clearButton, newButton, historyButton, sendButton}) {
+        for (View button : new View[]{retryButton, newButton, sendButton}) {
             applyButtonTheme(button, button == sendButton);
         }
 
@@ -637,7 +595,7 @@ public final class MainActivity extends Activity {
                 new int[]{getColor(R.color.cream_muted), primary ? shell : cream});
         if (button instanceof Button) ((Button) button).setTextColor(content);
         if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
-        if (button == clearButton || button == newButton || button == historyButton) {
+        if (button == newButton) {
             StateListDrawable fill = new StateListDrawable();
             fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
                     surface(shellFeedback));
@@ -645,8 +603,7 @@ public final class MainActivity extends Activity {
             button.setBackgroundTintList(null);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(shellFeedback),
                     fill, surface(android.graphics.Color.WHITE)));
-            // Lower the glyph to the status line without shrinking the 48dp touch targets.
-            button.setPadding(dp(12), dp(20), dp(12), dp(4));
+            button.setPadding(dp(12), dp(12), dp(12), dp(12));
             return;
         }
         GradientDrawable disabled = surface(shell);

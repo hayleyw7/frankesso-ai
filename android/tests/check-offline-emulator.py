@@ -41,20 +41,18 @@ print("Fresh bundled model prepared and opened in Android while offline.", flush
 controls = screen()
 clear_control = find(controls, lambda n: n.get("content-desc") == "Delete chat")
 send_control = find(controls, lambda n: n.get("content-desc") == "Send")
-assert clear_control is not None and send_control is not None
-assert not clear_control.get("text") and not send_control.get("text")
+assert clear_control is None and send_control is not None
+assert not send_control.get("text")
 history_control = find(controls, lambda n: n.get("content-desc") == "Saved chats")
 new_control = find(controls, lambda n: n.get("content-desc") == "New chat")
-assert history_control is not None and new_control is not None
-assert not history_control.get("text") and not new_control.get("text")
-assert clear_control.get("enabled") == "false"
+assert history_control is None and new_control is not None
+assert not new_control.get("text")
+assert new_control.get("enabled") == "false"
 def bounds(node):
     return list(map(int, re.findall(r"\d+", node.get("bounds"))))
-assert bounds(history_control)[2] <= bounds(new_control)[0]
-assert bounds(new_control)[2] <= bounds(clear_control)[0]
 composer_control = find(controls, lambda n: n.get("class") == "android.widget.EditText")
 assert composer_control is not None
-clear_bounds = list(map(int, re.findall(r"\d+", clear_control.get("bounds"))))
+new_bounds = bounds(new_control)
 send_bounds = list(map(int, re.findall(r"\d+", send_control.get("bounds"))))
 composer_bounds = list(map(int, re.findall(r"\d+", composer_control.get("bounds"))))
 assert composer_bounds[2] <= send_bounds[0]                # Send sits to the right of the input.
@@ -66,9 +64,11 @@ title_control = find(controls, lambda n: n.get("text") == "Frankesso")
 assert title_control is not None
 title_bounds = list(map(int, re.findall(r"\d+", title_control.get("bounds"))))
 assert status_bounds[0] == title_bounds[0] and title_bounds[3] <= status_bounds[1]
-assert title_bounds[2] <= clear_bounds[0]
-assert 0 <= clear_bounds[3] - status_bounds[3] <= (clear_bounds[3] - clear_bounds[1]) // 4
-assert clear_bounds[3] < composer_bounds[1]
+assert title_bounds[2] <= new_bounds[0]
+assert new_bounds[2] == send_bounds[2]
+assert new_bounds[2] - new_bounds[0] == send_bounds[2] - send_bounds[0]
+assert new_bounds[3] - new_bounds[1] == send_bounds[3] - send_bounds[1]
+assert new_bounds[3] < composer_bounds[1]
 
 
 def assert_system_palette(expected):
@@ -132,31 +132,14 @@ def tap_text(label):
     tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == label), 15))
 
 
-def open_saved(title):
-    tap_action("Saved chats")
-    tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith(title)), 15))
-
-
 tap_action("New chat")
-wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
-ask("favorite food or drink")
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Coffee."), 15)
-open_saved("test")
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
-tap_action("Delete chat")
 tap_text("Cancel")
 wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
-tap_action("Delete chat")
-tap_text("Delete")
+tap_action("New chat")
+tap_text("New chat")
 wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
-open_saved("favorite food or drink")
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Coffee."), 15)
-tap_action("Delete chat")
-tap_text("Delete")
-tap_action("Saved chats")
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith("No saved chats yet.")), 15)
-tap_text("Close")
-print("New chat preserves prior messages, saved chats reopen, and delete is scoped and confirmed.", flush=True)
+assert not find(screen(), lambda n: n.get("content-desc") in ("Saved chats", "Delete chat"))
+print("New chat cancellation keeps the old text and confirmed New chat erases it without a reopen control.", flush=True)
 ask("Name a flower.")
 started = time.monotonic()
 

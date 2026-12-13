@@ -38,6 +38,8 @@ python3 android/scripts/bundled_model.py verify-apk android/app/build/outputs/ap
 
 4. Tap **Clear**. Check that the transcript is empty, then ask a follow-up that depends on a detail from the cleared chat and verify Frankesso no longer has that context.
 
+The New chat icon at the top right asks before erasing the current conversation. You cannot reopen past chats.
+
 ## Included components
 
 The bundled **Qwen2.5-1.5B-Instruct (Q4_K_M)** was [released September 19, 2024](https://qwenlm.github.io/blog/qwen2.5-llm/). Its training-data cutoff is not confirmed.
