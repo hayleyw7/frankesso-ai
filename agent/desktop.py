@@ -158,7 +158,8 @@ class Worker:
                 return
             state = DesktopChatState(chat_state.state_root(), agent.Controller._check_components)
             chat = Chat(state=state)
-            self.outbox.put(("restored_chat", list(state.messages)))
+            if state.messages:
+                self.outbox.put(("restored_chat", list(state.messages)))
             if self.installed:
                 require_avx2()
                 project = ASSETS.parent
