@@ -73,6 +73,36 @@ public final class AndroidHostChecks {
             Files.deleteIfExists(chatFolder);
         }
 
+        Path activeFolder = Files.createTempDirectory("frankesso-chat-restart-");
+        try {
+            var archive = new ChatArchive(activeFolder);
+            String active = ChatArchive.newId();
+            var factual = new ChatArchive.Turn("Garden notes 🌿\nKeep the fern in shade.", "Use a clay pot.", true);
+            var persona = new ChatArchive.Turn("Favorite color?", "Crimson.", false);
+            archive.save(active, java.util.List.of(factual, persona));
+            archive.activate(active);
+            var restarted = new ChatArchive(activeFolder);
+            var context = new ChatPrompt();
+            var restored = restarted.load(restarted.active());
+            check(restored.size() == 2 && restored.get(0).input.equals(factual.input));
+            for (var turn : restored) {
+                if (turn.remember) context.rememberTurn(turn.input, turn.reply);
+            }
+            String followUp = context.format("What plant did I mention?");
+            check(followUp.contains("Keep the fern in shade."));
+            check(!followUp.contains("Crimson."));
+            restarted.delete(active);
+            context.clear();
+            check(new ChatArchive(activeFolder).active() == null);
+            rejects(() -> new ChatArchive(activeFolder).load(active));
+            check(!context.format("What plant did I mention?").contains("Keep the fern in shade."));
+        } finally {
+            try (var files = Files.list(activeFolder)) {
+                for (Path path : files.toArray(Path[]::new)) Files.deleteIfExists(path);
+            }
+            Files.deleteIfExists(activeFolder);
+        }
+
         String crimson = "Crimson. It’s the only color that makes it through the portal intact.";
         for (String inquiry : new String[]{"What’s your favorite color?", "What's your favourite colour?!",
                 "WHAT IS YOUR FAVORITE COLOUR", " favorite color? ", "your favourite colour"}) {
