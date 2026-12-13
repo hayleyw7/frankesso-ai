@@ -41,6 +41,9 @@ import java.util.function.Consumer;
 public final class MainActivity extends Activity {
     private static final String MODEL_FILENAME = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
     private static final long COPY_RESERVE_BYTES = 32L * 1024 * 1024;
+    private static final String SUMMONING = "Summoning…";
+    private static final String THINKING = "Thinking…";
+    private static final String TYPING = "Typing…";
     private static final Object MODEL_SETUP_LOCK = new Object();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean closing = new AtomicBoolean();
@@ -278,7 +281,7 @@ public final class MainActivity extends Activity {
     private void prepareModel() {
         if (busy || ready) return;
         busy = true;
-        status.setText("Checking the offline model…");
+        status.setText(SUMMONING);
         updateControls();
         worker.execute(() -> {
             try {
@@ -296,7 +299,7 @@ public final class MainActivity extends Activity {
                     }
                 }
                 if (closing.get()) return;
-                onUi(() -> status.setText("Opening the verified model…"));
+                onUi(() -> status.setText(SUMMONING));
                 loadModel();
             } catch (IOException e) {
                 complete(false, "Could not prepare offline chat. Check storage and retry. If it still fails, check the installer download.");
@@ -363,15 +366,15 @@ public final class MainActivity extends Activity {
         ReplyInProgress reply = new ReplyInProgress(input);
         generation = reply;
         busy = true;
-        status.setText("Starting a local reply…");
+        status.setText(THINKING);
         updateControls();
         worker.execute(() -> {
             try {
                 Consumer<String> progress = partial -> onUi(() -> {
                     if (generation == reply && !reply.canceled.get()) {
-                        boolean firstText = reply.shown.isEmpty();
+                        boolean firstText = reply.shown.isEmpty() && !partial.isEmpty();
                         renderReply(reply, partial);
-                        if (firstText) status.setText("Replying offline…");
+                        if (firstText) status.setText(TYPING);
                     }
                 });
                 String text = model.reply(prompt, reply.canceled, progress);

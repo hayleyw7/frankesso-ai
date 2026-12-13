@@ -47,7 +47,7 @@ jobs:
           python3 android/scripts/bundled_model.py verify-apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/app-badging.txt"
-          grep -F "name='app.frankesso.android.qwen15b' versionCode='19' versionName='2.0.0-test-qwen25-1.5b.19'" "$RUNNER_TEMP/app-badging.txt"
+          grep -F "name='app.frankesso.android.qwen15b' versionCode='20' versionName='2.0.0-test-qwen25-1.5b.20'" "$RUNNER_TEMP/app-badging.txt"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/app-permissions.txt"
           if grep -q "uses-permission" "$RUNNER_TEMP/app-permissions.txt"; then
             echo "The Android app must not request permissions."
