@@ -23,16 +23,16 @@ try:
     assert icon.get(42, 86) == (182, 65, 71)
     root.iconbitmap(default=str(app / "assets/frankesso.ico"))
     desktop.apply_chat_theme(root, ttk, tk=tk)
-    assert root.cget("background").upper() == "#FAF2E4"
+    assert root.cget("background").upper() == "#000000"
     style = ttk.Style(root)
-    assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#0A0909"
-    assert style.lookup("Frankesso.Primary.TButton", "foreground").upper() == "#FAF2E4"
+    assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#FAF2E4"
+    assert style.lookup("Frankesso.Primary.TButton", "foreground").upper() == "#000000"
     panel = desktop.chat_panel(root, ttk)
     transcript = tk.Text(panel, **desktop.chat_text_colors())
     transcript.insert("1.0", "Synthetic seed notes")
     desktop.apply_chat_theme(root, ttk, "dark", tk)
     transcript.configure(**desktop.chat_text_colors("dark"))
-    assert root.cget("background").upper() == "#0A0909"
+    assert root.cget("background").upper() == "#000000"
     assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#FAF2E4"
     assert transcript.get("1.0", "end-1c") == "Synthetic seed notes"
     assert style.layout("Frankesso.Chat.TFrame")[0][0] == "Frankesso.RoundedChat"
@@ -69,11 +69,10 @@ try:
     root.geometry("450x540+40+40")
     fixture = ttk.Frame(root, style="Frankesso.TFrame", padding=16)
     fixture.pack(fill="both", expand=True)
-    logos = {mode: tk.PhotoImage(file=str(desktop.theme_brand_asset(mode))).subsample(4, 4)
-             for mode in ("light", "dark")}
-    assert all(photo.transparency_get(0, 0) for photo in logos.values())
+    logo = tk.PhotoImage(file=str(desktop.theme_brand_asset("dark"))).subsample(4, 4)
+    assert logo.transparency_get(0, 0)
     status = tk.StringVar(value="Ready.")
-    header, header_art, title, ready_label = desktop.chat_header(fixture, ttk, logos["light"], status)
+    header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
     top_clear.grid(row=0, column=2, sticky="ne", padx=(desktop.BUTTON_GAP, 0))
@@ -128,7 +127,8 @@ try:
     evidence.mkdir(exist_ok=True)
     for mode in ("light", "dark"):
         desktop.apply_chat_theme(root, ttk, mode, tk)
-        header_art.configure(image=logos[mode])
+        assert root.cget("background").upper() == "#000000"
+        assert style.lookup("Frankesso.TLabel", "foreground").upper() == "#FAF2E4"
         for field in sample_text:
             field.configure(**desktop.chat_text_colors(mode))
         desktop.style_message_hint(message_hint, mode)

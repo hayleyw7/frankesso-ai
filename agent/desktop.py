@@ -186,6 +186,7 @@ class Worker:
 
 CREAM = "#FAF2E4"
 INK = "#0A0909"
+SHELL = "#000000"
 
 
 def theme_colors(mode):
@@ -442,7 +443,7 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
 def chat_surface_png(page, foreground, scale=100, input_field=False):
     border = foreground if input_field else blend(foreground, page, DISABLED_LABEL_ALPHA)
     return rounded_png(page, border, scale=scale, width=32, height=32,
-                       radius=CHAT_RADIUS, stroke_width=1, matte=page)
+                       radius=CHAT_RADIUS, stroke_width=1, matte=SHELL)
 
 
 def apply_chat_surfaces(root, tk, style, page, foreground):
@@ -492,26 +493,26 @@ def theme_brand_asset(mode):
 
 
 def apply_chat_theme(root, ttk, mode="light", tk=None):
-    """Apply the shared palette to app content, not native window chrome."""
+    """Keep the in-app shell fixed while theming the transcript and composer."""
     page, text = theme_colors(mode)
-    root.configure(background=page)
+    root.configure(background=SHELL)
     style = ttk.Style(root)
     # Clam honors app color choices; Windows still owns the native title bar.
     if style.theme_use() != "clam":
         style.theme_use("clam")
-    style.configure("Frankesso.TFrame", background=page)
-    style.configure("Frankesso.TLabel", background=page, foreground=text)
+    style.configure("Frankesso.TFrame", background=SHELL)
+    style.configure("Frankesso.TLabel", background=SHELL, foreground=CREAM)
     for name, background, foreground in (
-        ("Frankesso.Primary.TButton", text, page),
-        ("Frankesso.Secondary.TButton", page, text),
-        (ACTION_PRIMARY_STYLE, text, page),
-        (ACTION_SECONDARY_STYLE, page, text),
+        ("Frankesso.Primary.TButton", CREAM, SHELL),
+        ("Frankesso.Secondary.TButton", SHELL, CREAM),
+        (ACTION_PRIMARY_STYLE, CREAM, SHELL),
+        (ACTION_SECONDARY_STYLE, SHELL, CREAM),
     ):
         style.configure(name, background=background, foreground=foreground, anchor="center",
                         padding=(12, 0))
-        style.map(name, foreground=[("disabled", blend(text, page, DISABLED_LABEL_ALPHA))])
+        style.map(name, foreground=[("disabled", blend(CREAM, SHELL, DISABLED_LABEL_ALPHA))])
     if tk is not None:
-        apply_button_surfaces(root, ttk, tk, style, page, text)
+        apply_button_surfaces(root, ttk, tk, style, SHELL, CREAM)
         apply_chat_surfaces(root, tk, style, page, text)
     style.configure("Frankesso.Vertical.TScrollbar", background=text,
                     troughcolor=page, bordercolor=text, lightcolor=text, darkcolor=text, arrowcolor=page)
@@ -600,10 +601,9 @@ def launch(tk, ttk, installed=False):
     frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
-    logos = {variant: tk.PhotoImage(file=str(theme_brand_asset(variant))).subsample(3, 3)
-             for variant in ("light", "dark")}
+    logo = tk.PhotoImage(file=str(theme_brand_asset("dark"))).subsample(3, 3)
     status = tk.StringVar(value="Starting the local model…")
-    header, brand, _, _ = chat_header(frame, ttk, logos[mode], status)
+    header, _, _, _ = chat_header(frame, ttk, logo, status)
     header.grid(row=0, column=0, pady=(0, 8), sticky="ew")
 
     chat_frame = chat_panel(frame, ttk)
@@ -632,7 +632,6 @@ def launch(tk, ttk, installed=False):
         nonlocal mode
         mode = new_mode
         apply_chat_theme(root, ttk, new_mode, tk)
-        brand.configure(image=logos[new_mode])
         for widget in (output, entry):
             widget.configure(**chat_text_colors(new_mode))
         style_message_hint(message_hint, new_mode)

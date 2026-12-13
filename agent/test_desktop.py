@@ -219,11 +219,11 @@ class DesktopTests(unittest.TestCase):
     def test_dark_theme_uses_the_inverse_palette(self):
         root, ttk = Mock(), Mock()
         desktop.apply_chat_theme(root, ttk, "dark")
-        root.configure.assert_called_once_with(background="#0A0909")
+        root.configure.assert_called_once_with(background="#000000")
         styles = {call.args[0]: call.kwargs for call in ttk.Style.return_value.configure.call_args_list}
         self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#FAF2E4")
         primary = styles["Frankesso.Primary.TButton"]
-        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#0A0909"))
+        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#000000"))
         self.assertEqual(desktop.chat_text_colors("dark")["background"], "#0A0909")
 
     def test_test_reply_is_immediate_while_generated_replies_can_be_deferred(self):
@@ -252,12 +252,12 @@ class DesktopTests(unittest.TestCase):
     def test_windows_content_uses_shared_cream_palette(self):
         root, ttk = Mock(), Mock()
         desktop.apply_chat_theme(root, ttk)
-        root.configure.assert_called_once_with(background="#FAF2E4")
+        root.configure.assert_called_once_with(background="#000000")
         styles = {call.args[0]: call.kwargs for call in ttk.Style.return_value.configure.call_args_list}
         primary = styles["Frankesso.Primary.TButton"]
-        self.assertEqual((primary["background"], primary["foreground"]), ("#0A0909", "#FAF2E4"))
-        self.assertEqual(styles["Frankesso.Secondary.TButton"]["background"], "#FAF2E4")
-        self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#0A0909")
+        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#000000"))
+        self.assertEqual(styles["Frankesso.Secondary.TButton"]["background"], "#000000")
+        self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#FAF2E4")
         self.assertEqual(desktop.chat_text_colors()["background"], "#FAF2E4")
         self.assertEqual(desktop.blend(desktop.INK, desktop.CREAM, desktop.DISABLED_LABEL_ALPHA), "#524E4A")
 
