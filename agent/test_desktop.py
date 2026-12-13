@@ -320,12 +320,20 @@ class DesktopTests(unittest.TestCase):
                 self.assertGreater(min(coordinates), width // 2)
                 self.assertLessEqual(width - 1 - max(coordinates), round(3 * scale / 100))
 
-    def test_chat_panels_have_rounded_surfaces_in_both_themes(self):
+    def test_chat_panels_have_rounded_surfaces_without_dark_theme_borders(self):
+        import zlib
+
         for mode in ("light", "dark"):
             page, foreground = desktop.theme_colors(mode)
             normal = desktop.chat_surface_png(page, foreground)
             composer = desktop.chat_surface_png(page, foreground, input_field=True)
-            self.assertNotEqual(normal, composer)
+            if mode == "dark":
+                self.assertEqual(normal, composer)
+                size = struct.unpack(">I", normal[33:37])[0]
+                pixels = zlib.decompress(normal[41:41 + size])
+                self.assertEqual(tuple(pixels[65:69]), (*desktop.rgb(page), 255))
+            else:
+                self.assertNotEqual(normal, composer)
             self.assertEqual(struct.unpack(">II", normal[16:24]), (32, 32))
             self.assertEqual(desktop.CHAT_RADIUS, 10)
             self.assertEqual(desktop.chat_text_colors(mode)["highlightthickness"], 0)

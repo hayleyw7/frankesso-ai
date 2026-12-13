@@ -450,7 +450,9 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
 
 
 def chat_surface_png(page, foreground, scale=100, input_field=False):
-    border = foreground if input_field else blend(foreground, page, DISABLED_LABEL_ALPHA)
+    border = None
+    if page != INK:
+        border = foreground if input_field else blend(foreground, page, DISABLED_LABEL_ALPHA)
     return rounded_png(page, border, scale=scale, width=32, height=32,
                        radius=CHAT_RADIUS, stroke_width=1, matte=SHELL)
 
