@@ -188,7 +188,7 @@ public final class MainActivity extends Activity {
     }
 
     private ImageButton headerIcon(LinearLayout header, int icon, String label, Runnable action) {
-        ImageButton button = iconButton(false);
+        ImageButton button = iconButton(true);
         setActionIcon(button, icon, label);
         button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams space = (LinearLayout.LayoutParams) button.getLayoutParams();
@@ -248,7 +248,8 @@ public final class MainActivity extends Activity {
     }
 
     private void startNewChat() {
-        if (!ready || busy || currentTurns.isEmpty()) return;
+        if (!ready || busy) return;
+        if (currentTurns.isEmpty()) return;
         new AlertDialog.Builder(this).setTitle("Start a new chat?")
                 .setMessage("This erases the current conversation. You can't reopen it.")
                 .setNegativeButton("Cancel", null)
@@ -424,7 +425,7 @@ public final class MainActivity extends Activity {
 
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
-        newButton.setEnabled(ready && !busy && !currentTurns.isEmpty());
+        newButton.setEnabled(ready && !busy);
         if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
         else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
         sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
@@ -524,7 +525,7 @@ public final class MainActivity extends Activity {
             composer.setTextCursorDrawable(cursor);
         }
         for (View button : new View[]{retryButton, newButton, sendButton}) {
-            applyButtonTheme(button, button == sendButton);
+            applyButtonTheme(button, button == sendButton || button == newButton);
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
@@ -595,17 +596,6 @@ public final class MainActivity extends Activity {
                 new int[]{getColor(R.color.cream_muted), primary ? shell : cream});
         if (button instanceof Button) ((Button) button).setTextColor(content);
         if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
-        if (button == newButton) {
-            StateListDrawable fill = new StateListDrawable();
-            fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
-                    surface(shellFeedback));
-            fill.addState(new int[]{}, surface(android.graphics.Color.TRANSPARENT));
-            button.setBackgroundTintList(null);
-            button.setBackground(new RippleDrawable(ColorStateList.valueOf(shellFeedback),
-                    fill, surface(android.graphics.Color.WHITE)));
-            button.setPadding(dp(12), dp(12), dp(12), dp(12));
-            return;
-        }
         GradientDrawable disabled = surface(shell);
         disabled.setStroke(dp(1), getColor(R.color.cream_disabled_outline));
         GradientDrawable enabled = surface(primary ? cream : shell);

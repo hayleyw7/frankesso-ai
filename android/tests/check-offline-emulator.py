@@ -47,7 +47,7 @@ history_control = find(controls, lambda n: n.get("content-desc") == "Saved chats
 new_control = find(controls, lambda n: n.get("content-desc") == "New chat")
 assert history_control is None and new_control is not None
 assert not new_control.get("text")
-assert new_control.get("enabled") == "false"
+assert new_control.get("enabled") == "true"
 def bounds(node):
     return list(map(int, re.findall(r"\d+", node.get("bounds"))))
 composer_control = find(controls, lambda n: n.get("class") == "android.widget.EditText")
