@@ -37,11 +37,13 @@ The launcher starts a separate CPU-only llama.cpp server on `127.0.0.1:18081` an
 
 ## Chat privacy on Windows and Android
 
+[Read the Frankesso v2 privacy policy](docs/privacy-v2.md).
+
 The desktop and Android chat apps keep one current conversation on your device. Closing the app does not erase it. Reopen Frankesso to pick up where you left off. Your chat is not uploaded or synced.
 
 Select the **+** (New Chat), then confirm to erase the current conversation and clear its context. Cancelling keeps the chat. Frankesso does not offer a saved notes list or a way to reopen prior chats in these apps. New Chat does not remove the app, its settings, its bundled model, or separate developer CLI data.
 
-On Windows, the v2 desktop app stores its current conversation in `%LOCALAPPDATA%\Frankesso\chat-state\desktop-active.json`. It is not encrypted by Frankesso. Uninstalling the app does not delete this desktop chat file; clear it with **New Chat** first if you do not want it retained. On Android, the conversation lives in the app's private local storage.
+On Windows, the v2 desktop app stores its current conversation in `%LOCALAPPDATA%\Frankesso\chat-state\desktop-active.json`. It is not encrypted by Frankesso. Uninstalling the app does not delete this desktop chat file; clear it with **New Chat** first if you do not want it retained. On Android, the conversation lives in the app’s private no-backup storage and is removed when the app is uninstalled. Frankesso requests no Android permissions, including internet access. Its Android backup rules exclude app data from cloud backup and from Android device-to-device transfer. Frankesso does not add encryption to chat files; any device-level storage protection is provided by the operating system.
 
 ## Developer CLI history and notes
 
