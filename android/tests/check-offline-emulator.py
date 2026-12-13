@@ -166,7 +166,18 @@ reply_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == s
                                         and n.get("content-desc") == f"Frankesso: {signal}"), 15)
 user_node = wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "") == "test"
                                         and n.get("content-desc") == "You: test"), 15)
-assert int(re.findall(r"\d+", reply_node.get("bounds"))[0]) < int(re.findall(r"\d+", user_node.get("bounds"))[0])
+def assert_bubble_placement(nodes, user, reply):
+    viewport = next(n for n in nodes if n.get("class") == "android.widget.ScrollView")
+    left, _, right, _ = bounds(viewport)
+    ux1, uy1, ux2, uy2 = bounds(user)
+    ax1, ay1, ax2, ay2 = bounds(reply)
+    assert left <= ax1 < ux1 < ux2 <= right, "User and assistant bubbles switched sides."
+    assert ax2 < right and uy2 <= ay1 < ay2, "The assistant bubble should follow the user bubble."
+    assert ux2 - ux1 < (right - left) / 2, "A short message should not stretch across the transcript."
+    assert uy1 < uy2, "The user bubble must be visible."
+
+
+assert_bubble_placement(screen(), user_node, reply_node)
 adb("shell", "cmd", "uimode", "night", "yes")
 assert_system_palette((10, 9, 9))
 wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
@@ -182,10 +193,21 @@ def tap_text(label):
     tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == label), 15))
 
 
-adb("shell", "am", "force-stop", "app.frankesso.android.qwen15b")
-adb("shell", "am", "start", "-W", "-n", "app.frankesso.android.qwen15b/app.frankesso.android.MainActivity")
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Ready."), 150)
-wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
+def restart():
+    package = "app.frankesso.android.qwen15b"
+    adb("shell", "am", "force-stop", package)
+    adb("shell", "am", "start", "-W", "-n", package + "/app.frankesso.android.MainActivity")
+    wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Ready."), 150)
+
+
+def chat_bubbles(nodes):
+    return [n for n in nodes if n.get("content-desc", "").startswith(("You: ", "Frankesso: "))]
+
+
+restart()
+restored = wait_for(lambda nodes: nodes if find(nodes, lambda n: n.get("text") == signal) else None, 15)
+assert [n.get("text") for n in chat_bubbles(restored)] == ["test", signal]
+assert_bubble_placement(restored, *chat_bubbles(restored))
 ask("What time is it?")
 wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith("The device time is ")), 15)
 tap_action("New chat")
@@ -195,7 +217,9 @@ tap_action("New chat")
 tap_text("New chat")
 wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
 assert not find(screen(), lambda n: n.get("content-desc") in ("Saved chats", "Delete chat"))
-print("New chat cancellation keeps the old text and confirmed New chat erases it without a reopen control.", flush=True)
+restart()
+assert not chat_bubbles(screen()), "Confirmed New chat must remain empty after process restart."
+print("New chat cancellation keeps the old text; confirmation erases it across relaunch.", flush=True)
 long_question = "List ten ideas for a small herb garden."
 ask(long_question)
 started = time.monotonic()
@@ -207,6 +231,8 @@ def busy_arrow(nodes):
     assert not find(nodes, lambda n: n.get("content-desc") == "Stop"), "Unexpected Stop control."
     send = find(nodes, lambda n: n.get("content-desc") == "Send")
     assert send is not None and send.get("enabled") == "false", "Send must remain visible and disabled."
+    new_chat = find(nodes, lambda n: n.get("content-desc") == "New chat")
+    assert new_chat is not None and new_chat.get("enabled") == "false", "New chat must be disabled while replying."
     disabled_points = glyph_points(send, (104, 100, 92), capture_pixels())
     if not disabled_points:
         return None  # A repaint may race the accessibility snapshot.
@@ -232,12 +258,18 @@ def completed(nodes):
 
 
 wait_for(completed, 90)
+controls = screen()
+for label in ("Send", "New chat"):
+    control = find(controls, lambda n: n.get("content-desc") == label)
+    assert control is not None and control.get("enabled") == "true", f"{label} did not become available again."
 print(f"Bundled ARM64 APK returned a real offline reply in {time.monotonic() - started:.1f}s (including UI polling).")
 
 
 for query, response in (
     ("What is your favourite colour", "Crimson. It’s the only color that makes it through the portal intact."),
     ("favorite food or drink", "Coffee."),
+    ("fave coffee", "A double espresso. I take it black, on the warm side of the mirror."),
+    ("favorite place", "The last booth in a cafe that only opens at midnight."),
     ("favorite drug", "Caffeine."),
     ("favorite weather", "Fog."),
     ("biggest pet peeve", "Decaf."),
@@ -248,4 +280,4 @@ for query, response in (
     ask(query)
     wait_for(lambda nodes: find(nodes, lambda n: (
         response == n.get("text", "") and n.get("content-desc") == f"Frankesso: {response}")), 15)
-print("All eight deterministic persona replies work in Android with radios disabled.")
+print("All deterministic persona replies work in Android with radios disabled.")
