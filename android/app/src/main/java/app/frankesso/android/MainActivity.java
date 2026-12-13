@@ -105,10 +105,24 @@ public final class MainActivity extends Activity {
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(header);
 
+        LinearLayout statusRow = row();
+        statusRow.setPadding(0, dp(6), 0, dp(4));
         status = label("", 14);
-        status.setPadding(0, dp(10), 0, dp(6));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        page.addView(status);
+        statusRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        clearButton = iconButton(false);
+        setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
+        clearButton.setOnClickListener(v -> {
+            chat.clear();
+            transcript.removeAllViews();
+            transcriptLength = 0;
+            composer.setText("");
+        });
+        LinearLayout.LayoutParams clearSpace = (LinearLayout.LayoutParams) clearButton.getLayoutParams();
+        clearSpace.setMargins(0, 0, 0, 0);
+        clearSpace.setMarginStart(dp(8));
+        statusRow.addView(clearButton);
+        page.addView(statusRow, new LinearLayout.LayoutParams(-1, -2));
 
         retryButton = actionButton(false);
         retryButton.setText("Retry setup");
@@ -136,6 +150,7 @@ public final class MainActivity extends Activity {
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setGravity(Gravity.TOP | Gravity.START);
         composer.setMinLines(2);
+        composer.setMinimumHeight(dp(48));
         composer.setMaxLines(3);
         composer.setTextSize(16);
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -149,27 +164,18 @@ public final class MainActivity extends Activity {
         });
         LinearLayout composeRow = row();
         composeRow.setGravity(Gravity.BOTTOM);
+        composeRow.setBaselineAligned(false);
         composeRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = iconButton(true);
         setActionIcon(sendButton, R.drawable.chat_send, "Send");
         sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
         LinearLayout.LayoutParams sendSpace = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        sendSpace.height = LinearLayout.LayoutParams.MATCH_PARENT;
         sendSpace.setMargins(0, 0, 0, 0);
         sendSpace.setMarginStart(dp(8));
         composeRow.addView(sendButton);
         page.addView(composeRow, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout actions = row();
-        clearButton = iconButton(false);
-        setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
-        clearButton.setOnClickListener(v -> {
-            chat.clear();
-            transcript.removeAllViews();
-            transcriptLength = 0;
-            composer.setText("");
-        });
-        actions.addView(clearButton);
-        page.addView(actions);
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);
         prepareModel();
