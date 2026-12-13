@@ -9,5 +9,5 @@ if command -v javac >/dev/null; then
 else
     compiler=(java -m jdk.compiler/com.sun.tools.javac.Main -source 17 -target 17)
 fi
-"${compiler[@]}" -d "$check_dir" "$java_dir/ModelImport.java" "$java_dir/ChatPrompt.java" "$java_dir/LocalReply.java" tests/AndroidHostChecks.java
+"${compiler[@]}" -d "$check_dir" "$java_dir/ModelImport.java" "$java_dir/ChatPrompt.java" "$java_dir/LocalReply.java" "$java_dir/ChatArchive.java" tests/AndroidHostChecks.java
 java -cp "$check_dir" app.frankesso.android.AndroidHostChecks

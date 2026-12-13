@@ -1,8 +1,10 @@
 package app.frankesso.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -19,6 +21,7 @@ import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -28,6 +31,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
@@ -35,19 +40,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
-    private static final String MODEL_FILENAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf";
+    private static final String MODEL_FILENAME = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
     private static final long COPY_RESERVE_BYTES = 32L * 1024 * 1024;
+    private static final String SUMMONING = "Summoning…";
+    private static final String THINKING = "Thinking…";
+    private static final String TYPING = "Typing…";
     private static final Object MODEL_SETUP_LOCK = new Object();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean closing = new AtomicBoolean();
     private final ChatPrompt chat = new ChatPrompt();
+    private final List<ChatArchive.Turn> currentTurns = new ArrayList<>();
+    private ChatArchive archive;
+    private String activeChatId;
+    private boolean archiveDirty;
     private NativeModel model; // Worker-owned.
     private Path modelPath;
     private LinearLayout page;
     private ImageView bunny;
     private TextView title;
-    private TextView subtitle;
-    private TextView messageLabel;
     private boolean dark;
     private TextView status;
     private LinearLayout transcript;
@@ -55,8 +65,8 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private EditText composer;
     private Button retryButton;
-    private Button clearButton;
-    private Button sendButton;
+    private ImageButton newButton;
+    private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
     private ReplyInProgress generation;
@@ -64,19 +74,18 @@ public final class MainActivity extends Activity {
     private static final class ReplyInProgress {
         final String input;
         TextView bubble;
-        final boolean nativeReply;
         final AtomicBoolean canceled = new AtomicBoolean();
         String shown = "";
 
-        ReplyInProgress(String input, boolean nativeReply) {
+        ReplyInProgress(String input) {
             this.input = input;
-            this.nativeReply = nativeReply;
         }
     }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         modelPath = getNoBackupFilesDir().toPath().resolve(MODEL_FILENAME);
+        archive = new ChatArchive(getNoBackupFilesDir().toPath().resolve("chats"));
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(14), dp(16), dp(12));
@@ -95,22 +104,24 @@ public final class MainActivity extends Activity {
         // Same information order as desktop: brand, status, transcript, message, actions.
         LinearLayout header = row();
         bunny = new ImageView(this);
-        header.addView(bunny, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        bunny.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams bunnySize = new LinearLayout.LayoutParams(dp(42), dp(42));
+        bunnySize.gravity = Gravity.TOP;
+        header.addView(bunny, bunnySize);
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.setPadding(dp(12), 0, 0, 0);
+        brand.setPadding(dp(8), 0, 0, 0);
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
-        subtitle = label(getString(R.string.offline_chat_label), 13);
-        brand.addView(subtitle);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        page.addView(header);
-
-        status = label("", 14);
-        status.setPadding(0, dp(10), 0, dp(6));
+        status = label("", 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        page.addView(status);
+        brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        newButton = headerIcon(header, R.drawable.chat_new, "New chat", this::startNewChat);
+        LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
+        headerSpace.bottomMargin = dp(8);
+        page.addView(header, headerSpace);
 
         retryButton = actionButton(false);
         retryButton.setText("Retry setup");
@@ -127,17 +138,14 @@ public final class MainActivity extends Activity {
         scroll.addView(transcript, new ScrollView.LayoutParams(-1, -2));
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        messageLabel = label("Message", 14);
-        messageLabel.setPadding(0, dp(10), 0, dp(4));
-        page.addView(messageLabel);
-
         composer = new EditText(this);
         composer.setId(View.generateViewId());
-        messageLabel.setLabelFor(composer.getId());
+        composer.setHint("Message…");
         composer.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setGravity(Gravity.TOP | Gravity.START);
         composer.setMinLines(2);
+        composer.setMinimumHeight(dp(48));
         composer.setMaxLines(3);
         composer.setTextSize(16);
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -149,33 +157,150 @@ public final class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) send();
             return true;
         });
-        page.addView(composer, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout actions = row();
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        clearButton = actionButton(false);
-        clearButton.setText("Clear");
-        clearButton.setOnClickListener(v -> {
-            chat.clear();
-            transcript.removeAllViews();
-            transcriptLength = 0;
-            composer.setText("");
+        LinearLayout composeRow = row();
+        composeRow.setGravity(Gravity.BOTTOM);
+        composeRow.setBaselineAligned(false);
+        composeRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        sendButton = iconButton(true);
+        setActionIcon(sendButton, R.drawable.chat_send, "Send");
+        sendButton.setOnClickListener(v -> send());
+        LinearLayout.LayoutParams sendSpace = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        sendSpace.height = LinearLayout.LayoutParams.MATCH_PARENT;
+        sendSpace.setMargins(0, 0, 0, 0);
+        sendSpace.setMarginStart(dp(8));
+        composeRow.addView(sendButton);
+        composer.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                           oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop) composer.post(this::syncChatButtonSize);
         });
-        actions.addView(clearButton);
-        sendButton = actionButton(true);
-        sendButton.setText("Send");
-        sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
-        actions.addView(sendButton);
-        page.addView(actions);
+        LinearLayout.LayoutParams composerSpace = new LinearLayout.LayoutParams(-1, -2);
+        composerSpace.topMargin = dp(12);
+        page.addView(composeRow, composerSpace);
+
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);
         prepareModel();
+        try {
+            String previous = archive.active();
+            if (previous != null) showChat(previous, archive.load(previous));
+        } catch (IOException e) {
+            new AlertDialog.Builder(this).setMessage("Could not restore your current chat.")
+                    .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private void syncChatButtonSize() {
+        // Send fills the composer row vertically; its width follows the input height.
+        int side = composer.getHeight();
+        if (side <= 0) return;
+        LinearLayout.LayoutParams sendSize = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        if (sendSize.width != side) {
+            sendSize.width = side;
+            sendButton.setLayoutParams(sendSize);
+        }
+        LinearLayout.LayoutParams newSize = (LinearLayout.LayoutParams) newButton.getLayoutParams();
+        if (newSize.width != side || newSize.height != side) {
+            newSize.width = side;
+            newSize.height = side;
+            newButton.setLayoutParams(newSize);
+        }
+        LinearLayout.LayoutParams bunnySize = (LinearLayout.LayoutParams) bunny.getLayoutParams();
+        if (bunnySize.width != side || bunnySize.height != side) {
+            bunnySize.width = side;
+            bunnySize.height = side;
+            bunny.setLayoutParams(bunnySize);
+            // The 256px asset has two transparent rows above and below its 252px-tall art.
+            // Fit the visible mark to the button's height with uniform scale.
+            float scale = side / 252f;
+            float centerOffset = (side - 256 * scale) / 2;
+            var matrix = new Matrix();
+            matrix.setScale(scale, scale);
+            matrix.postTranslate(centerOffset, centerOffset);
+            bunny.setScaleType(ImageView.ScaleType.MATRIX);
+            bunny.setImageMatrix(matrix);
+        }
+    }
+
+    private ImageButton headerIcon(LinearLayout header, int icon, String label, Runnable action) {
+        ImageButton button = iconButton(true);
+        setActionIcon(button, icon, label);
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams space = (LinearLayout.LayoutParams) button.getLayoutParams();
+        space.setMargins(0, 0, 0, 0);
+        space.gravity = Gravity.TOP;
+        header.addView(button);
+        return button;
+    }
+
+    private boolean saveChat() {
+        if (!archiveDirty) return true;
+        if (activeChatId == null) activeChatId = ChatArchive.newId();
+        try {
+            archive.save(activeChatId, currentTurns);
+            archive.activate(activeChatId);
+            archiveDirty = false;
+            return true;
+        } catch (IOException e) {
+            status.setText("Could not save this chat. Check device storage.");
+            return false;
+        }
+    }
+
+    private void rememberVisibleTurn(String input, String reply, boolean inModelContext) {
+        currentTurns.add(new ChatArchive.Turn(input, reply, inModelContext));
+        archiveDirty = true;
+        saveChat();
+        updateControls();
+    }
+
+    private void showChat(String id, List<ChatArchive.Turn> turns) {
+        activeChatId = id;
+        currentTurns.clear();
+        currentTurns.addAll(turns);
+        archiveDirty = false;
+        chat.clear();
+        transcript.removeAllViews();
+        transcriptLength = 0;
+        composer.setText("");
+        // Restore the prompt context even when older bubbles are beyond the display limit.
+        for (ChatArchive.Turn turn : turns) {
+            if (turn.remember) chat.rememberTurn(turn.input, turn.reply);
+        }
+        int first = turns.size();
+        int visibleChars = 0;
+        while (first > 0 && visibleChars < 20_000 && turns.size() - first < 150) {
+            ChatArchive.Turn turn = turns.get(--first);
+            visibleChars += turn.input.length() + turn.reply.length();
+        }
+        for (; first < turns.size(); first++) {
+            ChatArchive.Turn turn = turns.get(first);
+            append(true, turn.input);
+            if (!turn.reply.isEmpty()) append(false, turn.reply);
+        }
+        if (ready) status.setText("Ready.");
+        updateControls();
+    }
+
+    private void startNewChat() {
+        if (!ready || busy) return;
+        if (currentTurns.isEmpty()) return;
+        new AlertDialog.Builder(this).setTitle("Start a new chat?")
+                .setMessage("This erases the current conversation. You can't reopen it.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("New chat", (dialog, button) -> {
+                    try {
+                        archive.delete(activeChatId);
+                        showChat(null, new ArrayList<>());
+                    } catch (IOException e) {
+                        status.setText("Could not start a new chat. Your conversation was kept.");
+                    }
+                }).show();
     }
 
     private void prepareModel() {
         if (busy || ready) return;
         busy = true;
-        status.setText("Checking the offline model…");
+        status.setText(SUMMONING);
         updateControls();
         worker.execute(() -> {
             try {
@@ -186,14 +311,14 @@ public final class MainActivity extends Activity {
                         if (closing.get()) return;
                         long usable = modelPath.getParent().toFile().getUsableSpace();
                         if (usable < ModelImport.MODEL_BYTES + COPY_RESERVE_BYTES) {
-                            complete(false, "Free at least 525 MB of device storage, then tap Retry setup.");
+                            complete(false, "Free at least 1.16 GB of device storage, then tap Retry setup.");
                             return;
                         }
                         unpackBundledModel();
                     }
                 }
                 if (closing.get()) return;
-                onUi(() -> status.setText("Opening the verified model…"));
+                onUi(() -> status.setText(SUMMONING));
                 loadModel();
             } catch (IOException e) {
                 complete(false, "Could not prepare offline chat. Check storage and retry. If it still fails, check the installer download.");
@@ -228,64 +353,57 @@ public final class MainActivity extends Activity {
         if (!ready || busy) return;
         String input = composer.getText().toString().trim();
         if (input.isEmpty()) return;
+        if (currentTurns.size() >= ChatArchive.MAX_TURNS) {
+            status.setText("This chat is full. Start a new chat to keep going.");
+            return;
+        }
         LocalDateTime local = LocalDateTime.now();
         boolean use24Hour = DateFormat.is24HourFormat(this);
         String prompt;
         try {
-            prompt = chat.format(input, local, use24Hour);
+            prompt = chat.format(input);
         } catch (IllegalArgumentException e) {
             status.setText(e.getMessage());
             return;
         }
         composer.setText("");
         append(true, input);
-        boolean test = "test".equalsIgnoreCase(input);
-        String preset = test ? null : ChatPrompt.deviceClockReply(input, local, use24Hour);
-        if (!test && preset == null) preset = ChatPrompt.capabilityReply(input);
-        if (!test && preset == null) preset = chat.clarificationReply(input);
-        if (!test && preset == null) preset = ChatPrompt.personaReply(input);
+        String preset = "test".equalsIgnoreCase(input)
+                ? ChatPrompt.TEST_REPLY : ChatPrompt.deviceClockReply(input, local, use24Hour);
+        if (preset == null) preset = ChatPrompt.capabilityReply(input);
+        if (preset == null) preset = chat.clarificationReply(input);
+        if (preset == null) preset = ChatPrompt.personaReply(input);
         if (preset != null) {
             append(false, preset);
             // Keep persona replies out of model context, but preserve a clarification for the follow-up.
-            if (preset.equals(ChatPrompt.COUNTRY_CLARIFICATION)) chat.rememberTurn(input, preset);
+            boolean keepContext = preset.equals(ChatPrompt.COUNTRY_CLARIFICATION);
+            if (keepContext) chat.rememberTurn(input, preset);
             status.setText("Ready.");
+            rememberVisibleTurn(input, preset, keepContext);
             return;
         }
-        ReplyInProgress reply = new ReplyInProgress(input, !test);
+        ReplyInProgress reply = new ReplyInProgress(input);
         generation = reply;
         busy = true;
-        status.setText("Starting a local reply…");
+        status.setText(THINKING);
         updateControls();
         worker.execute(() -> {
             try {
                 Consumer<String> progress = partial -> onUi(() -> {
                     if (generation == reply && !reply.canceled.get()) {
-                        boolean firstText = reply.shown.isEmpty();
+                        boolean firstText = reply.shown.isEmpty() && !partial.isEmpty();
                         renderReply(reply, partial);
-                        if (firstText) status.setText("Replying offline…");
+                        if (firstText) status.setText(TYPING);
                     }
                 });
-                String text = reply.nativeReply
-                        ? model.reply(prompt, reply.canceled, progress)
-                        : LocalReply.stream(ChatPrompt.TEST_REPLY, reply.canceled, progress);
+                String text = model.reply(prompt, reply.canceled, progress);
                 onUi(() -> finishReply(reply, text, null));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                onUi(() -> finishReply(reply, "", "Reply stopped."));
             } catch (TimeoutException e) {
                 onUi(() -> finishReply(reply, "", "Reply stopped at the one-minute limit. Try a shorter message."));
             } catch (RuntimeException | LinkageError e) {
                 onUi(() -> finishReply(reply, "", "Couldn’t generate a reply. Try a shorter message or clear the chat."));
             }
         });
-    }
-
-    private void stopReply() {
-        ReplyInProgress reply = generation;
-        if (reply == null || reply.canceled.getAndSet(true)) return;
-        if (reply.nativeReply) model.cancel();
-        status.setText("Stopping the reply…");
-        updateControls();
     }
 
     private void renderReply(ReplyInProgress reply, String text) {
@@ -310,12 +428,12 @@ public final class MainActivity extends Activity {
         } else if (text.isEmpty()) {
             status.setText("No reply. Try rephrasing.");
         } else {
-            if (reply.nativeReply) chat.rememberTurn(reply.input, text);
+            chat.rememberTurn(reply.input, text);
             status.setText("Ready.");
         }
         generation = null;
         busy = false;
-        updateControls();
+        rememberVisibleTurn(reply.input, reply.shown, !reply.canceled.get() && failure == null && !text.isEmpty());
     }
 
     private void complete(boolean available, String message) {
@@ -333,10 +451,10 @@ public final class MainActivity extends Activity {
 
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
-        clearButton.setEnabled(ready && !busy);
-        sendButton.setText(generation == null ? "Send" : "Stop");
-        sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
-        composer.setEnabled(ready && !busy);
+        boolean canChat = ready && !busy;
+        newButton.setEnabled(canChat);
+        sendButton.setEnabled(canChat);
+        composer.setEnabled(canChat);
     }
 
     private void append(boolean user, String message) {
@@ -370,12 +488,8 @@ public final class MainActivity extends Activity {
     private void applyBubbleTheme(TextView bubble, boolean user) {
         bubble.setTextColor(foregroundColor());
         bubble.setHighlightColor(feedbackColor());
-        GradientDrawable shape = surface(feedbackColor());
-        if (!user) {
-            shape.setStroke(dp(1), getColor(dark
-                    ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
-        }
-        bubble.setBackground(shape);
+        int assistantFill = (foregroundColor() & 0x00ffffff) | (dark ? 0x25000000 : 0x1c000000);
+        bubble.setBackground(surface(user ? feedbackColor() : assistantFill));
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
     }
 
@@ -416,16 +530,17 @@ public final class MainActivity extends Activity {
 
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
-        page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, subtitle, status, messageLabel, composer}) {
-            text.setTextColor(foregroundColor());
-        }
-        bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
+        page.setBackgroundColor(getColor(R.color.shell));
+        title.setTextColor(getColor(R.color.cream));
+        status.setTextColor(getColor(R.color.cream));
+        composer.setTextColor(foregroundColor());
+        bunny.setImageResource(R.drawable.frankesso_full_dark);
         scroll.setBackground(field(false));
         for (int i = 0; i < transcript.getChildCount(); i++) {
             TextView bubble = (TextView) transcript.getChildAt(i);
             applyBubbleTheme(bubble, ((LinearLayout.LayoutParams) bubble.getLayoutParams()).gravity == Gravity.END);
         }
+        composer.setHintTextColor(mutedColor());
         composer.setHighlightColor(feedbackColor());
         composer.setBackground(field(true));
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -434,8 +549,8 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (Button button : new Button[]{retryButton, clearButton, sendButton}) {
-            applyButtonTheme(button, button == sendButton);
+        for (View button : new View[]{retryButton, newButton, sendButton}) {
+            applyButtonTheme(button, button == sendButton || button == newButton);
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
@@ -446,14 +561,14 @@ public final class MainActivity extends Activity {
             WindowInsetsController controller = getWindow().getInsetsController();
             int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+            if (controller != null) controller.setSystemBarsAppearance(0, lightBars);
         } else {
             // On older versions the OS draws opaque app-colored system bars.
-            getWindow().setStatusBarColor(backgroundColor());
-            getWindow().setNavigationBarColor(backgroundColor());
+            getWindow().setStatusBarColor(getColor(R.color.shell));
+            getWindow().setNavigationBarColor(getColor(R.color.shell));
             View decor = getWindow().getDecorView();
             int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~lightBars) | (dark ? 0 : lightBars));
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~lightBars);
         }
     }
 
@@ -466,7 +581,7 @@ public final class MainActivity extends Activity {
 
     private GradientDrawable field(boolean input) {
         GradientDrawable shape = surface(backgroundColor());
-        shape.setStroke(dp(1), input ? foregroundColor() : mutedColor());
+        if (!dark) shape.setStroke(dp(1), input ? foregroundColor() : mutedColor());
         return shape;
     }
 
@@ -481,22 +596,49 @@ public final class MainActivity extends Activity {
         return button;
     }
 
-    private void applyButtonTheme(Button button, boolean primary) {
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
-        button.setTextColor(new ColorStateList(states,
-                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()}));
-        GradientDrawable disabled = surface(backgroundColor());
-        disabled.setStroke(dp(1), getColor(dark
-                ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
-        GradientDrawable enabled = surface(primary ? foregroundColor() : backgroundColor());
-        if (!primary) enabled.setStroke(dp(1), foregroundColor());
+    private ImageButton iconButton(boolean primary) {
+        ImageButton button = new ImageButton(this);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(dp(48), dp(48));
+        space.setMargins(dp(4), dp(4), dp(4), dp(4));
+        button.setLayoutParams(space);
+        applyButtonTheme(button, primary);
+        return button;
+    }
+
+    private void setActionIcon(ImageButton button, int resource, String label) {
+        button.setImageResource(resource);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+    }
+
+    private void applyButtonTheme(View button, boolean primary) {
+        int[] disabledState = {-android.R.attr.state_enabled};
+        int[] focusState = {android.R.attr.state_enabled, android.R.attr.state_focused};
+        int[] defaultState = {};
+        int shell = getColor(R.color.shell);
+        int cream = getColor(R.color.cream);
+        int charcoal = getColor(R.color.action_charcoal);
+        int feedback = getColor(R.color.cream_feedback);
+        boolean icon = button instanceof ImageButton;
+        int disabledInk = icon ? getColor(R.color.action_disabled_icon)
+                : (cream & 0x00ffffff) | 0x66000000;
+        var content = new ColorStateList(new int[][]{disabledState, defaultState},
+                new int[]{disabledInk, cream});
+        if (icon) ((ImageButton) button).setImageTintList(content);
+        if (button instanceof Button) ((Button) button).setTextColor(content);
+
+        int normalFill = primary ? charcoal : shell;
+        int disabledFill = primary ? getColor(R.color.action_disabled_fill) : shell;
+        GradientDrawable focused = surface(normalFill);
+        focused.setStroke(dp(2), cream);
         StateListDrawable fill = new StateListDrawable();
-        fill.addState(states[0], disabled);
-        fill.addState(states[1], enabled);
+        fill.addState(disabledState, surface(disabledFill));
+        fill.addState(focusState, focused);
+        fill.addState(defaultState, surface(normalFill));
         button.setBackgroundTintList(null);
-        int feedback = primary
-                ? getColor(dark ? R.color.ink_feedback : R.color.cream_feedback) : feedbackColor();
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedback), fill, null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedback), fill,
+                surface(android.graphics.Color.WHITE)));
         button.setPadding(dp(12), 0, dp(12), 0);
     }
 
@@ -510,7 +652,7 @@ public final class MainActivity extends Activity {
         closing.set(true);
         if (generation != null) {
             generation.canceled.set(true);
-            if (generation.nativeReply) model.cancel();
+            model.cancel();
         }
         worker.execute(() -> { if (model != null) model.close(); });
         worker.shutdown();
