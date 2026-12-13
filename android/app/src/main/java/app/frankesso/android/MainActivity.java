@@ -47,7 +47,6 @@ public final class MainActivity extends Activity {
     private LinearLayout page;
     private ImageView bunny;
     private TextView title;
-    private TextView messageLabel;
     private boolean dark;
     private TextView status;
     private LinearLayout transcript;
@@ -139,13 +138,9 @@ public final class MainActivity extends Activity {
         scroll.addView(transcript, new ScrollView.LayoutParams(-1, -2));
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        messageLabel = label("Message", 14);
-        messageLabel.setPadding(0, dp(10), 0, dp(4));
-        page.addView(messageLabel);
-
         composer = new EditText(this);
         composer.setId(View.generateViewId());
-        messageLabel.setLabelFor(composer.getId());
+        composer.setHint("Message…");
         composer.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setGravity(Gravity.TOP | Gravity.START);
@@ -174,7 +169,9 @@ public final class MainActivity extends Activity {
         sendSpace.setMargins(0, 0, 0, 0);
         sendSpace.setMarginStart(dp(8));
         composeRow.addView(sendButton);
-        page.addView(composeRow, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams composerSpace = new LinearLayout.LayoutParams(-1, -2);
+        composerSpace.topMargin = dp(12);
+        page.addView(composeRow, composerSpace);
 
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);
@@ -423,7 +420,7 @@ public final class MainActivity extends Activity {
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
         page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, status, messageLabel, composer}) {
+        for (TextView text : new TextView[]{title, status, composer}) {
             text.setTextColor(foregroundColor());
         }
         bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
@@ -432,6 +429,7 @@ public final class MainActivity extends Activity {
             TextView bubble = (TextView) transcript.getChildAt(i);
             applyBubbleTheme(bubble, ((LinearLayout.LayoutParams) bubble.getLayoutParams()).gravity == Gravity.END);
         }
+        composer.setHintTextColor(mutedColor());
         composer.setHighlightColor(feedbackColor());
         composer.setBackground(field(true));
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
