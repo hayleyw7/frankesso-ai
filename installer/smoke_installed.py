@@ -235,8 +235,8 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
     worker = desktop.Worker(installed=True, animate_replies=True)
     try:
         # No user input, previous model, environment path, or model import.
-        events = [worker.outbox.get(timeout=60), worker.outbox.get(timeout=60)]
-        assert events == [("status", "Summoning…")], events
+        startup = worker.outbox.get(timeout=60)
+        assert startup == ("status", "Summoning…"), startup
         kind, message = worker.outbox.get(timeout=265)
         if kind != "ready":
             if worker.server and worker.server.startup_log:
