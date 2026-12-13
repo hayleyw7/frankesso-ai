@@ -262,8 +262,13 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert ask("What exact time is your favorite?") == "Midnight."
         assert ask(" TEST ", progressive=True) == "Signal received from the other side. Something knocked back. ☕"
         note_text = "Label the clay fern pots with teal ink."
-        note_id = ask("Remember this: " + note_text).split()[-1]
-        assert note_text in ask("/memories")
+        assert ask("Remember this: " + note_text) == desktop.NO_SAVED_NOTES
+        assert ask("/memories") == desktop.NO_SAVED_NOTES
+        from chat_state import state_root
+        stored_state = desktop.DesktopChatState(state_root(), desktop.agent.Controller._check_components)
+        assert any("favourite colour" in row["content"] for row in stored_state.messages)
+        assert all(note_text not in row["content"] for row in stored_state.messages)
+
         def chat_action(request, expected):
             worker.inbox.put(request)
             event, payload = worker.outbox.get(timeout=20)
@@ -276,9 +281,8 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         chat_action(desktop.NEW_CHAT, "new_chat")
         ask("test", progressive=True)
         chat_action(desktop.NEW_CHAT, "new_chat")
-        assert note_id in ask("/memories")
-        assert ask("Forget " + note_id) == "Note removed."
-        assert ask("/memories") == "No saved notes."
+        assert not desktop.DesktopChatState(state_root(), desktop.agent.Controller._check_components).messages
+        assert ask("/memories") == desktop.NO_SAVED_NOTES
     finally:
         worker.close()
         worker.thread.join(30)

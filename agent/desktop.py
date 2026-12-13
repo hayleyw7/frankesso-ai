@@ -103,7 +103,8 @@ class Chat:
         if mode and not prompt:
             return chat_state.missing_advice_topic(mode)
         if mode is None and (fixed := chat_state.direct_response(prompt)) is not None:
-            return self.remember_reply(prompt, fixed, defer_history)
+            # Preserve the installed UX: only the test response uses the normal reveal path.
+            return self.remember_reply(prompt, fixed, defer_history and fixed == chat_state.TEST_REPLY)
         recent = []
         remaining = MAX_CONTEXT
         for turn in reversed(self.history):
