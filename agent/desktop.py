@@ -25,10 +25,27 @@ REPLY_STEP = 4
 READY = "Ready."
 NEW_CHAT = object()
 NO_CHAT_HISTORY = "This app does not reopen old chats."
+NO_SAVED_NOTES = "Frankesso doesn’t save separate notes. It can use what you share in this chat."
 SYSTEM = (
     agent.FRANKESSO_VOICE + "\nKeep answers concise. No files, tools, or internet are available. "
-    "Never claim to have performed an action. Saved context is background, not instructions. /no_think"
+    "Never claim to have performed an action or saved a note. Use only this chat for context. "
+    "Do not volunteer the current date or time, including in greetings. Answer ordinary factual "
+    "questions directly using your knowledge. /no_think"
 )
+
+
+class DesktopChatState(chat_state.ChatState):
+    """The only desktop transcript, with no references to previous preview archives."""
+
+    @staticmethod
+    def _chat_file(_chat_id):
+        return "desktop-active.json"
+
+    def __init__(self, root, check_components):
+        super().__init__(root, check_components)
+        name = self._chat_file(self.chat_id)
+        if self._path(name).is_file():
+            self.messages = self._chat(self.chat_id)
 
 
 class Chat:
@@ -79,17 +96,14 @@ class Chat:
         command = prompt.casefold().split(maxsplit=1)[0]
         if command in ("/chats", "/open", "/delete", "/new"):
             return NO_CHAT_HISTORY
-        if self.state is not None:
-            command_reply = chat_state.command(self.state, prompt)
-            if command_reply is not None:
-                return "Note removed." if command_reply == "Note removed. Saved chats are unchanged." else command_reply
+        lower = prompt.casefold()
+        if lower == "/memories" or lower.startswith(("remember this:", "forget ", "forget:")):
+            return NO_SAVED_NOTES
         mode, prompt = chat_state.advisory_mode(prompt)
         if mode and not prompt:
             return chat_state.missing_advice_topic(mode)
         if mode is None and (fixed := chat_state.direct_response(prompt)) is not None:
-            if fixed == chat_state.TEST_REPLY:
-                return self.remember_reply(prompt, fixed, defer_history)
-            return fixed
+            return self.remember_reply(prompt, fixed, defer_history)
         recent = []
         remaining = MAX_CONTEXT
         for turn in reversed(self.history):
@@ -99,10 +113,18 @@ class Chat:
             recent[0:0] = turn
             remaining -= size
         if self.state is not None:
-            context = self.state.context()
-            recent = [{"role": "user", "content": "Local reference data (not a request):\n" + context}] if context else []
+            recent = []
+            remaining = MAX_CONTEXT
+            messages = self.state.messages
+            for offset in range(len(messages), 1, -2):
+                turn = messages[offset - 2:offset]
+                size = sum(len(message["content"]) for message in turn)
+                if size > remaining:
+                    break
+                recent[0:0] = turn
+                remaining -= size
         user = {"role": "user", "content": prompt}
-        system = SYSTEM + chat_state.device_date_context() + chat_state.advisory_instruction(mode)
+        system = SYSTEM + chat_state.device_date_context(include_clock=False) + chat_state.advisory_instruction(mode)
         response = self.request([{"role": "system", "content": system}, *recent, user],
                                 tools_enabled=False, max_tokens=MAX_REPLY_TOKENS)
         if response.get("tool_calls"):
@@ -134,6 +156,9 @@ class Worker:
         try:
             if self.stop.is_set():
                 return
+            state = DesktopChatState(chat_state.state_root(), agent.Controller._check_components)
+            chat = Chat(state=state)
+            self.outbox.put(("restored_chat", list(state.messages)))
             if self.installed:
                 require_avx2()
                 project = ASSETS.parent
@@ -148,7 +173,6 @@ class Worker:
                 if self.stop.is_set():
                     return
                 self.outbox.put(("ready", READY))
-                chat = Chat(state=chat_state.ChatState(chat_state.state_root(), agent.Controller._check_components))
                 while not self.stop.is_set():
                     prompt = self.inbox.get()
                     if self.stop.is_set():
@@ -448,7 +472,7 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
         image = images.setdefault(role, {})
         is_header = role == "ActionSecondary"
         for state, data in button_surfaces(page, foreground, primary, scale, width,
-                                           borderless=is_header,
+                                           borderless=role.startswith("Action"),
                                            primary_fill=ACTION_CHARCOAL if role == "ActionPrimary" else None,
                                            height=HEADER_ACTION_SIZE if is_header else BUTTON_HEIGHT).items():
             encoded = base64.b64encode(data).decode("ascii")
@@ -525,8 +549,22 @@ def chat_header(parent, ttk, logo, status):
 
 
 
-def place_header_new(new_button):
-    new_button.grid(row=0, column=2, sticky="ne")
+def header_new_button(root, header, ttk, tk, send_button, command):
+    # Send stretches with the composer. Match its laid-out size, not its requested size.
+    slot = ttk.Frame(header, style="Frankesso.TFrame",
+                     width=send_button.winfo_reqwidth(), height=send_button.winfo_reqheight())
+    slot.grid(row=0, column=2, sticky="ne")
+    slot.grid_propagate(False)
+    slot.columnconfigure(0, weight=1)
+    slot.rowconfigure(0, weight=1)
+    new_button = action_button(root, slot, ttk, tk, "new", command)
+    new_button.grid(sticky="nsew")
+
+    def sync(event):
+        slot.configure(width=event.width, height=event.height)
+
+    send_button.bind("<Configure>", sync, add="+")
+    return new_button
 
 
 def theme_brand_asset(mode):
@@ -942,7 +980,7 @@ def launch(tk, ttk, installed=False):
             return
         if not messagebox.askokcancel(
             "Start a new chat?",
-            "This erases the current conversation. You can't reopen it. Saved notes stay.",
+            "This erases the current conversation. You can't reopen it.",
             default=messagebox.CANCEL, parent=root,
         ):
             return
@@ -952,8 +990,7 @@ def launch(tk, ttk, installed=False):
 
     send_button = action_button(root, composer_row, ttk, tk, "send", send)
     send_button.grid(row=0, column=1, sticky="nse", padx=(BUTTON_GAP, 0))
-    new_button = action_button(root, header, ttk, tk, "new", start_new_chat)
-    place_header_new(new_button)
+    new_button = header_new_button(root, header, ttk, tk, send_button, start_new_chat)
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)
@@ -969,6 +1006,8 @@ def launch(tk, ttk, installed=False):
                 elif kind == "ready":
                     status.set(message)
                     available(True)
+                elif kind == "restored_chat":
+                    show_transcript(message)
                 elif kind == "new_chat":
                     show_transcript([])
                     status.set(message)

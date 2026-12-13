@@ -317,12 +317,19 @@ def _clock_time(local):
     return f"{local.hour % 12 or 12}:{local.minute:02d} {period}"
 
 
-def device_date_context():
-    local = datetime.now()
+def device_date_context(*, include_clock=True):
+    clock_context = ""
+    if include_clock:
+        local = datetime.now()
+        clock_context = (
+            f"\nThe device's local date is {_long_date(local)}. Its local time is {_clock_time(local)}. "
+        )
     return (
-        f"\nThe device's local date is {_long_date(local)}. Its local time is {_clock_time(local)}. "
-        "For facts that can change, use a reliable dated local source if available. State the fact as of that date using past tense or “the source lists.” Separately give the device date and say you cannot verify current status. "
-        "Distinguish an office from its holder. You may state scheduled term dates if supported by a reliable source or a known fixed rule. A scheduled date does not establish who serves now. Do not invent an officeholder, term date, source, cutoff, or last update. The device clock and model or app release dates are not knowledge dates. "
+        "\n" + clock_context
+        + "For facts that can change, use a reliable dated local source if available. "
+        "State the fact as of the source date using past tense or “the source lists.” "
+        + ("Separately give the device date and say you cannot verify current status. " if include_clock else "")
+        + "Distinguish an office from its holder. You may state scheduled term dates if supported by a reliable source or a known fixed rule. A scheduled date does not establish who serves now. Do not invent an officeholder, term date, source, cutoff, or last update. The device clock and model or app release dates are not knowledge dates. "
         "Without a reliable dated source, say you cannot verify time-sensitive facts. Use only a location the user provided. If asked for their location and it is unknown, say: I do not have access to your location. Never look up or infer live weather. "
         "In generic questions such as “What does X feel like?”, “you” means people in general. Describe commonly reported experiences and any variation or uncertainty. Do not claim firsthand experience or mention your identity. "
         "Give exact local time to the minute without rounding in the device's preferred 12- or 24-hour format. Show just one format. Spell dates Month D, YYYY. Default to US customary units first with metric in parentheses: 6 ft (1.83 m), 68°F (20°C). Use requested units and preserve source units for safety-critical quantities. Do not invent precision. "

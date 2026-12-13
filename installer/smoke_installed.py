@@ -78,8 +78,6 @@ try:
     header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_actions = []
-    top_new = desktop.action_button(root, header, ttk, tk, "new", lambda: top_actions.append("new"))
-    desktop.place_header_new(top_new)
     fixture.columnconfigure(0, weight=1)
     fixture.rowconfigure(4, weight=1)
     chat_panel = desktop.chat_panel(fixture, ttk)
@@ -98,12 +96,14 @@ try:
     composer_panel = desktop.chat_panel(fixture, ttk, input_field=True)
     composer_panel.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=6)
     composer_panel.columnconfigure(0, weight=1)
-    composer_field = tk.Text(composer_panel, height=1, width=20, font=transcript.font, **desktop.chat_text_colors())
+    composer_field = tk.Text(composer_panel, height=3, width=20, font=transcript.font, **desktop.chat_text_colors())
     desktop.bind_chat_zoom(root, transcript)
     composer_field.grid(row=0, column=0, sticky="ew")
     message_hint = desktop.attach_message_hint(tk, composer_field, "light")
     send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
     send_beside_input.grid(row=5, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
+    top_new = desktop.header_new_button(root, header, ttk, tk, send_beside_input,
+                                       lambda: top_actions.append("new"))
     root.deiconify()
     root.lift()
     root.update()
@@ -153,8 +153,8 @@ try:
     assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
     assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_new.winfo_rootx()
     assert str(top_new.cget("text")) == "New chat"
-    assert top_new.winfo_reqwidth() == send_beside_input.winfo_reqwidth()
-    assert top_new.winfo_reqheight() == send_beside_input.winfo_reqheight()
+    assert top_new.winfo_width() == send_beside_input.winfo_width()
+    assert top_new.winfo_height() == send_beside_input.winfo_height()
     assert top_new.winfo_rootx() + top_new.winfo_width() == header.winfo_rootx() + header.winfo_width()
     assert top_new.winfo_rooty() == header.winfo_rooty()
     assert top_new.winfo_rooty() < composer_panel.winfo_rooty()
@@ -201,6 +201,7 @@ try:
     transcript.change_font_size(3)
     root.update()
     assert transcript.font.cget("size") == 15
+    assert top_new.winfo_height() == send_beside_input.winfo_height()
     assert long_bubble.canvas.winfo_height() > old_height
     transcript.change_font_size(-1)
     assert transcript.font.cget("size") == 14

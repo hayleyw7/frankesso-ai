@@ -33,13 +33,13 @@ The launcher starts a separate CPU-only llama.cpp server on `127.0.0.1:18081` an
 
 ## Local chat history & memory
 
-In Windows desktop chat, type into the box marked **Message…**. Press Enter or click the up-arrow Send button, and press Shift+Enter for a new line. Chat text starts at 12 pt. Use Ctrl+plus or Ctrl+minus to resize chat and input text, or Ctrl+0 to reset. Status appears directly under the Frankesso name. The New chat icon at the top right asks before erasing the current chat, including its saved local copy and active conversation context. It leaves explicitly saved notes alone.
+In Windows desktop chat, type into the box marked **Message…**. Press Enter or click the up-arrow Send button, and press Shift+Enter for a new line. Chat text starts at 12 pt. Use Ctrl+plus or Ctrl+minus to resize chat and input text, or Ctrl+0 to reset. Status appears directly under the Frankesso name. The desktop app restores its one current conversation when reopened. The New chat icon at the top right asks before deleting that conversation and its context. The app does not keep a separate notes list or let you reopen previous chats.
 
-In desktop chat and the CLI, type `Remember this: I label herb pots in teal.` to save a note. Type `/memories` to see saved notes, and `Forget <note ID or exact text>` to remove one. Frankesso does not save notes automatically. Windows desktop chat does not list or reopen old conversations. The developer CLI supports `/chats`, `/open <ID>`, `/new`, and `/delete <ID>` for its local chats. Forgetting a note does not erase old chats that mention it; deleting a chat does not remove separate notes.
+In the developer CLI, type `Remember this: I label herb pots in teal.` to save a note. Type `/memories` to see saved notes, and `Forget <note ID or exact text>` to remove one. Those commands and notes are separate from the desktop app. The developer CLI supports `/chats`, `/open <ID>`, `/new`, and `/delete <ID>` for its local chats. Forgetting a note does not erase old chats that mention it; deleting a chat does not remove separate notes.
 
 Use `Let's talk:` to discuss an idea or `Just the diff:` to see a proposed patch without editing a file. The GUI always runs text-only. CLI turns that use tools or follow loading private skills are not recorded.
 
-Chats and notes are ordinary unencrypted files local to this Windows account. Uninstall removes the app and model but keeps separate chat and note data so it stays available for the CLI or a reinstall. To remove it, delete the relevant chats and notes from Frankesso. The local data folder is `%LOCALAPPDATA%\Frankesso\chat-state`.
+Chat data is stored unencrypted under `%LOCALAPPDATA%\Frankesso\chat-state`. Windows desktop uses `desktop-active.json` for its current conversation. Older preview archives and separate CLI files are not imported or automatically deleted. Use New chat to remove the desktop conversation before uninstalling if you do not want it restored after reinstalling.
 
 ## File access and approvals
 
