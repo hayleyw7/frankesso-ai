@@ -11,9 +11,13 @@ import java.util.regex.Pattern;
 final class ChatPrompt {
     static final String TEST_REPLY = "Signal received from the other side. Something knocked back. ☕";
     private static final Pattern FAVORITE = Pattern.compile(
-            "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?favou?rite\\s+"
-            + "(colou?r|food(?:\\s+or\\s+drink)?|drink|drug|weather|time\\s+of\\s+day|(?:exact|clock)\\s+time|hour)[?!.]*",
+            "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:favou?rite|fave)\\s+"
+            + "(colou?r|coffee|place|food(?:\\s+or\\s+drink)?|drink|drug|weather|time\\s+of\\s+day|(?:exact|clock)\\s+time|hour)[?!.]*",
             Pattern.CASE_INSENSITIVE);
+    private static final Pattern PERSONAL_FAVORITE = Pattern.compile(
+            "(?:(?:what's |what is |tell me )?your |do you have a )?(?:favou?rite|fave) (.+)");
+    private static final Pattern NOT_A_FAVORITE_TOPIC = Pattern.compile(
+            "\\b(?:and|or|for|to|should|would|how|what|who|when|where|recommend)\\b");
     private static final Pattern PET_PEEVE = Pattern.compile(
             "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:biggest\\s+)?pet\\s+peeve[?!.]*",
             Pattern.CASE_INSENSITIVE);
@@ -71,7 +75,7 @@ final class ChatPrompt {
     }
 
     static String personaReply(String input) {
-        String question = input.trim();
+        String question = input.trim().replaceFirst("(?i)^whats\\s+", "what's ");
         if (PET_PEEVE.matcher(question).matches()) {
             return "Decaf.";
         }
@@ -81,6 +85,12 @@ final class ChatPrompt {
         var match = FAVORITE.matcher(question);
         if (!match.matches()) return null;
         String subject = match.group(1).replaceAll("\\s+", " ");
+        if (subject.equalsIgnoreCase("coffee")) {
+            return "A double espresso. I take it black, on the warm side of the mirror.";
+        }
+        if (subject.equalsIgnoreCase("place")) {
+            return "The last booth in a cafe that only opens at midnight.";
+        }
         if (subject.equalsIgnoreCase("drug")) return "Caffeine.";
         if (subject.equalsIgnoreCase("weather")) return "Fog.";
         if (subject.equalsIgnoreCase("time of day")) return "Night.";
@@ -156,6 +166,12 @@ final class ChatPrompt {
                 + "Never invent source dates or last updates. A scheduled term date does not prove who serves now. "
                 + "For “what does X feel like?”, summarize what people report, not firsthand experience. "
                 + "Spell dates Month D, YYYY. Default to US customary first with metric in parentheses, e.g. 6 ft (1.83 m), 68°F (20°C). Preserve requested or safety-critical source units.";
+        var favorite = PERSONAL_FAVORITE.matcher(normalize(input).replaceFirst(" and why$", ""));
+        if (favorite.matches() && !NOT_A_FAVORITE_TOPIC.matcher(favorite.group(1)).find()) {
+            system += " For this personal favorite, answer as Frankesso, a spooky interdimensional "
+                    + "coffee bunny. Pick a favorite and add a short spooky detail. It is fictional, "
+                    + "not a claim of real-world experience. Do not say you lack favorites.";
+        }
         return turn("system", system) + recent + user + suffix;
     }
 

@@ -128,6 +128,16 @@ class ChatTests(unittest.TestCase):
         self.assertNotEqual(self.turn("run the tests"), expected)
         self.model.assert_called_once()
 
+    def test_fave_spelling_and_character_picks(self):
+        self.assertEqual(chat_state.direct_response("fave color?"), chat_state.FAVORITE_COLOR_REPLY)
+        self.assertEqual(chat_state.direct_response("Whats your fave coffee?"),
+                         "A double espresso. I take it black, on the warm side of the mirror.")
+        self.assertEqual(chat_state.direct_response("Favorite place?"),
+                         "The last booth in a cafe that only opens at midnight.")
+        self.assertIsNone(chat_state.direct_response("What's my fave coffee?"))
+        self.assertIsNone(chat_state.direct_response("fave album?"))
+        self.assertIn("answer as Frankesso", agent.FRANKESSO_VOICE)
+
     def test_favorites_are_exact_standalone_and_do_not_access_storage(self):
         expected = "Crimson. It’s the only color that makes it through the portal intact."
         with patch.object(self.chat, "context", side_effect=AssertionError("Unexpected read")), \
