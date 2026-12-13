@@ -187,6 +187,7 @@ class Worker:
 CREAM = "#FAF2E4"
 INK = "#0A0909"
 SHELL = "#000000"
+ACTION_CHARCOAL = "#383532"
 
 
 def theme_colors(mode):
@@ -338,8 +339,9 @@ def apply_action_icons(root, tk, page, foreground, scale):
     images = getattr(root, "_frankesso_action_icons", {})
     for action in ACTION_LABELS:
         states = images.setdefault(action, {})
-        normal = foreground if action == "clear" else page
-        for state, color in (("normal", normal), ("disabled", blend(foreground, page, DISABLED_LABEL_ALPHA))):
+        disabled_fill = page if action == "clear" else blend(ACTION_CHARCOAL, page, .64)
+        for state, color in (("normal", foreground),
+                             ("disabled", blend(foreground, disabled_fill, DISABLED_LABEL_ALPHA))):
             data = base64.b64encode(action_icon_png(action, color, scale, align_corner=action == "clear")).decode("ascii")
             if state in states:
                 states[state].configure(data=data)
@@ -407,16 +409,20 @@ def action_button(root, parent, ttk, tk, action, command):
     return button
 
 
-def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH, borderless=False):
-    fill = foreground if primary else page
+def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH,
+                    borderless=False, primary_fill=None):
+    fill = (primary_fill or foreground) if primary else page
+    disabled_fill = blend(primary_fill, page, .64) if primary_fill else page
     stroke = None if primary or borderless else foreground
     disabled_ink = blend(foreground, page, DISABLED_OUTLINE_ALPHA)
-    active = blend(page if primary else foreground, fill, .20 if foreground == CREAM else .14)
+    active = blend(foreground if primary_fill or not primary else page,
+                   fill, .20 if foreground == CREAM else .14)
+    focus = foreground if primary_fill or not primary else page
     return dict(
         normal=rounded_png(fill, stroke, scale=scale, width=width, matte=page),
-        disabled=rounded_png(page, None if borderless else disabled_ink, scale=scale, width=width, matte=page),
+        disabled=rounded_png(disabled_fill, None if borderless else disabled_ink, scale=scale, width=width, matte=page),
         active=rounded_png(active, stroke, scale=scale, width=width, matte=page),
-        focus=rounded_png(active, page if primary else foreground, scale=scale, width=width, matte=page),
+        focus=rounded_png(active, focus, scale=scale, width=width, matte=page),
     )
 
 
@@ -427,7 +433,8 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
                                  ("ActionPrimary", True, ACTION_SIZE), ("ActionSecondary", False, ACTION_SIZE)):
         image = images.setdefault(role, {})
         for state, data in button_surfaces(page, foreground, primary, scale, width,
-                                           borderless=role == "ActionSecondary").items():
+                                           borderless=role == "ActionSecondary",
+                                           primary_fill=ACTION_CHARCOAL if role == "ActionPrimary" else None).items():
             encoded = base64.b64encode(data).decode("ascii")
             if state in image:
                 image[state].configure(data=encoded)
@@ -524,7 +531,7 @@ def apply_chat_theme(root, ttk, mode="light", tk=None):
     for name, background, foreground in (
         ("Frankesso.Primary.TButton", CREAM, SHELL),
         ("Frankesso.Secondary.TButton", SHELL, CREAM),
-        (ACTION_PRIMARY_STYLE, CREAM, SHELL),
+        (ACTION_PRIMARY_STYLE, ACTION_CHARCOAL, CREAM),
         (ACTION_SECONDARY_STYLE, SHELL, CREAM),
     ):
         style.configure(name, background=background, foreground=foreground, anchor="center",
