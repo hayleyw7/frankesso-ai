@@ -68,6 +68,8 @@ assert title_bounds[2] <= new_bounds[0]
 assert new_bounds[2] == send_bounds[2]
 assert new_bounds[2] - new_bounds[0] == send_bounds[2] - send_bounds[0]
 assert new_bounds[3] - new_bounds[1] == send_bounds[3] - send_bounds[1]
+assert send_bounds[2] - send_bounds[0] == send_bounds[3] - send_bounds[1], "Send must be square."
+assert new_bounds[2] - new_bounds[0] == new_bounds[3] - new_bounds[1], "New chat must be square."
 assert new_bounds[3] < composer_bounds[1]
 
 

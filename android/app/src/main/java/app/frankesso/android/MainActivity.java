@@ -162,14 +162,9 @@ public final class MainActivity extends Activity {
         sendSpace.setMargins(0, 0, 0, 0);
         sendSpace.setMarginStart(dp(8));
         composeRow.addView(sendButton);
-        sendButton.addOnLayoutChangeListener((view, left, top, right, bottom,
-                                             oldLeft, oldTop, oldRight, oldBottom) -> {
-            int height = bottom - top;
-            LinearLayout.LayoutParams size = (LinearLayout.LayoutParams) newButton.getLayoutParams();
-            if (height > 0 && size.height != height) {
-                size.height = height;
-                newButton.setLayoutParams(size);
-            }
+        composer.addOnLayoutChangeListener((view, left, top, right, bottom,
+                                           oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop) composer.post(this::syncChatButtonSize);
         });
         LinearLayout.LayoutParams composerSpace = new LinearLayout.LayoutParams(-1, -2);
         composerSpace.topMargin = dp(12);
@@ -184,6 +179,23 @@ public final class MainActivity extends Activity {
         } catch (IOException e) {
             new AlertDialog.Builder(this).setMessage("Could not restore your current chat.")
                     .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private void syncChatButtonSize() {
+        // Send fills the composer row vertically; its width follows the input height.
+        int side = composer.getHeight();
+        if (side <= 0) return;
+        LinearLayout.LayoutParams sendSize = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        if (sendSize.width != side) {
+            sendSize.width = side;
+            sendButton.setLayoutParams(sendSize);
+        }
+        LinearLayout.LayoutParams newSize = (LinearLayout.LayoutParams) newButton.getLayoutParams();
+        if (newSize.width != side || newSize.height != side) {
+            newSize.width = side;
+            newSize.height = side;
+            newButton.setLayoutParams(newSize);
         }
     }
 
