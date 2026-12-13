@@ -239,7 +239,8 @@ ACTION_LABELS = {"send": "Send", "clear": "Clear", "stop": "Stop"}
 DISABLED_OUTLINE_ALPHA = 0x4D / 255
 DISABLED_LABEL_ALPHA = 0xB3 / 255
 CHAT_RADIUS = 10
-TRANSCRIPT_INSET = (12, 10)
+TRANSCRIPT_INSET = (12, 10, 4, 10)
+SCROLLBAR_GAP = 8
 COMPOSER_INSET = (10, 7)
 
 
@@ -522,9 +523,11 @@ def apply_chat_theme(root, ttk, mode="light", tk=None):
     if tk is not None:
         apply_button_surfaces(root, ttk, tk, style, SHELL, CREAM)
         apply_chat_surfaces(root, tk, style, page, text)
-    style.configure("Frankesso.Vertical.TScrollbar", background=text,
-                    troughcolor=page, bordercolor=text, lightcolor=text, darkcolor=text, arrowcolor=page)
-    style.map("Frankesso.Vertical.TScrollbar", background=[("active", text)])
+    thumb = blend(text, page, .42)
+    style.configure("Frankesso.Vertical.TScrollbar", background=thumb,
+                    troughcolor=page, bordercolor=page, lightcolor=thumb, darkcolor=thumb,
+                    arrowcolor=page, arrowsize=12)
+    style.map("Frankesso.Vertical.TScrollbar", background=[("active", blend(text, page, .64))])
 
 
 def chat_text_colors(mode="light"):
@@ -636,10 +639,11 @@ class BubbleTranscript:
         self.viewport.grid(row=0, column=0, sticky="nsew")
         self.stack = tk.Frame(self.viewport, bg=page, bd=0, highlightthickness=0)
         self.window = self.viewport.create_window(0, 0, window=self.stack, anchor="nw")
-        scroll = ttk.Scrollbar(parent, orient="vertical", command=self._scroll_to,
-                               style="Frankesso.Vertical.TScrollbar")
-        scroll.grid(row=0, column=1, sticky="ns")
-        self.viewport.configure(yscrollcommand=scroll.set)
+        self.scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self._scroll_to,
+                                       style="Frankesso.Vertical.TScrollbar")
+        self.scrollbar_gap = max(1, round(SCROLLBAR_GAP * self.scale))
+        self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(self.scrollbar_gap, 0))
+        self.viewport.configure(yscrollcommand=self.scrollbar.set)
         self.viewport.bind("<Configure>", self._resize, add="+")
         self.stack.bind("<Configure>", self._update_scroll, add="+")
         for widget in (self.viewport, self.stack):

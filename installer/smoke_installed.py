@@ -108,6 +108,10 @@ try:
     assert user_bubble.canvas.winfo_width() < transcript.viewport.winfo_width() // 3
     assert user_bubble.canvas.winfo_rootx() + user_bubble.canvas.winfo_width() == (
         transcript.stack.winfo_rootx() + transcript.stack.winfo_width())
+    bubble_right = user_bubble.canvas.winfo_rootx() + user_bubble.canvas.winfo_width()
+    bar_right = transcript.scrollbar.winfo_rootx() + transcript.scrollbar.winfo_width()
+    assert transcript.scrollbar.winfo_rootx() - bubble_right >= transcript.scrollbar_gap
+    assert chat_panel.winfo_rootx() + chat_panel.winfo_width() - bar_right == desktop.TRANSCRIPT_INSET[2]
     assert assistant_bubble.canvas.winfo_rootx() == transcript.stack.winfo_rootx()
     assert long_bubble.canvas.winfo_width() <= int(transcript.viewport.winfo_width() * .72)
     assert long_bubble.canvas.winfo_height() > user_bubble.canvas.winfo_height()
