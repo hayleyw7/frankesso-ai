@@ -350,7 +350,7 @@ def apply_action_icons(root, tk, page, foreground, scale):
     images = getattr(root, "_frankesso_action_icons", {})
     for action in ACTION_LABELS:
         states = images.setdefault(action, {})
-        header_action = action in ("clear", "new")
+        header_action = action == "clear"
         disabled_fill = page if header_action else blend(ACTION_CHARCOAL, page, .64)
         for state, color in (("normal", foreground),
                              ("disabled", blend(foreground, disabled_fill, DISABLED_LABEL_ALPHA))):
@@ -414,7 +414,7 @@ def configure_action_button(root, button, action, command):
 
 
 def action_button(root, parent, ttk, tk, action, command):
-    style = ACTION_SECONDARY_STYLE if action in ("clear", "new") else ACTION_PRIMARY_STYLE
+    style = ACTION_SECONDARY_STYLE if action == "clear" else ACTION_PRIMARY_STYLE
     button = ttk.Button(parent, style=style)
     configure_action_button(root, button, action, command)
     describe_action_button(tk, button)
@@ -908,8 +908,7 @@ def launch(tk, ttk, installed=False):
 
     def available(enabled):
         send_button.state(["!disabled" if enabled else "disabled"])
-        has_transcript = bool(output.bubbles)
-        new_button.state(["!disabled" if enabled and has_transcript else "disabled"])
+        new_button.state(["!disabled" if enabled else "disabled"])
 
     def send(*_):
         if pending_after is not None or send_button.instate(["disabled"]):
@@ -939,7 +938,7 @@ def launch(tk, ttk, installed=False):
         worker.inbox.put(request)
 
     def start_new_chat():
-        if new_button.instate(["disabled"]):
+        if new_button.instate(["disabled"]) or not output.bubbles:
             return
         if not messagebox.askokcancel(
             "Start a new chat?",
