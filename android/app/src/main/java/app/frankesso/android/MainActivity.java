@@ -269,9 +269,6 @@ public final class MainActivity extends Activity {
                 });
                 String text = model.reply(prompt, reply.canceled, progress);
                 onUi(() -> finishReply(reply, text, null));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                onUi(() -> finishReply(reply, "", "Reply stopped."));
             } catch (TimeoutException e) {
                 onUi(() -> finishReply(reply, "", "Reply stopped at the one-minute limit. Try a shorter message."));
             } catch (RuntimeException | LinkageError e) {
