@@ -282,27 +282,30 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         note_text = "Label the clay fern pots with teal ink."
         note_id = ask("Remember this: " + note_text).split()[-1]
         assert note_text in ask("/memories")
-        chat_id = ask("/chats").split()[0]
-        worker.inbox.put(None)
-        assert worker.outbox.get(timeout=20)[0] == "ready"
-        transcript = ask("/open " + chat_id)
-        assert "Name one common plant." in transcript
-        assert "Signal received" in transcript
+        def chat_action(request, expected):
+            worker.inbox.put(request)
+            event, payload = worker.outbox.get(timeout=20)
+            assert event == expected, (event, payload)
+            return payload
+
+        chat_id = chat_action(desktop.LIST_CHATS, "saved_chats")[0][0]
+        chat_action(desktop.NEW_CHAT, "new_chat")
+        transcript = chat_action((desktop.OPEN_CHAT, chat_id), "opened_chat")
+        assert any("Name one common plant." in row["content"] for row in transcript)
+        assert any("Signal received" in row["content"] for row in transcript)
         assert note_id in ask("/memories")
         # A fresh object reads persisted chat data without the active UX state.
         saved = desktop.Chat(state=chat_state.ChatState(
             chat_state.state_root(), desktop.agent.Controller._check_components))
         assert "Name one common plant." in saved.ask("/open " + chat_id)
-        worker.inbox.put(None)
-        assert worker.outbox.get(timeout=20)[0] == "ready"
+        chat_action(desktop.NEW_CHAT, "new_chat")
         ask("test", progressive=True)
-        other_id = next(line.split()[0] for line in ask("/chats").splitlines()
-                        if not line.startswith(chat_id))
-        assert "Name one common plant." in ask("/open " + chat_id)
-        worker.inbox.put(desktop.CLEAR_CHAT)
-        assert worker.outbox.get(timeout=20)[0] == "cleared"
-        assert chat_id not in ask("/chats")
-        assert other_id in ask("/chats")
+        other_id = next(saved_id for saved_id, _ in chat_action(desktop.LIST_CHATS, "saved_chats")
+                        if saved_id != chat_id)
+        transcript = chat_action((desktop.OPEN_CHAT, chat_id), "opened_chat")
+        assert any("Name one common plant." in row["content"] for row in transcript)
+        chat_action(desktop.CLEAR_CHAT, "cleared")
+        assert set(dict(chat_action(desktop.LIST_CHATS, "saved_chats"))) == {other_id}
         assert note_id in ask("/memories")
         assert ask("Forget " + note_id) == "Note removed. Saved chats are unchanged."
         assert ask("/memories") == "No saved notes."
