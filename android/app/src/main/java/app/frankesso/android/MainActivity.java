@@ -47,7 +47,6 @@ public final class MainActivity extends Activity {
     private LinearLayout page;
     private ImageView bunny;
     private TextView title;
-    private TextView subtitle;
     private TextView messageLabel;
     private boolean dark;
     private TextView status;
@@ -103,8 +102,6 @@ public final class MainActivity extends Activity {
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
-        subtitle = label(getString(R.string.offline_chat_label), 13);
-        brand.addView(subtitle);
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         page.addView(header);
 
@@ -420,7 +417,7 @@ public final class MainActivity extends Activity {
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
         page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, subtitle, status, messageLabel, composer}) {
+        for (TextView text : new TextView[]{title, status, messageLabel, composer}) {
             text.setTextColor(foregroundColor());
         }
         bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
