@@ -189,6 +189,37 @@ class DesktopTests(unittest.TestCase):
             self.assertNotIn("Keep this chat", messages)
             self.assertNotIn("Partial prompt", messages)
 
+    def test_chat_actions_fresh_reopen_and_delete_are_local_and_distinct(self):
+        with TemporaryDirectory() as folder:
+            state = chat_state.ChatState(Path(folder), agent.Controller._check_components)
+            model = Mock()
+            chat = desktop.Chat(model, state)
+            state.remember("Keep my local note.")
+            chat.record("First conversation", "First reply.")
+            first_id = state.chat_id
+            self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
+            self.assertEqual(state.messages, [])
+            chat.record("Second conversation", "Second reply.")
+            second_id = state.chat_id
+            self.assertEqual(desktop.manage_chat(chat, desktop.LIST_CHATS)[0], "saved_chats")
+            self.assertEqual(dict(desktop.manage_chat(chat, desktop.LIST_CHATS)[1]),
+                             {first_id: "First conversation", second_id: "Second conversation"})
+            with self.assertRaises(ValueError):
+                desktop.manage_chat(chat, desktop.OPEN_CHAT, "f" * 32)
+            self.assertEqual(state.chat_id, second_id)
+            kind, messages = desktop.manage_chat(chat, desktop.OPEN_CHAT, first_id)
+            self.assertEqual(kind, "opened_chat")
+            self.assertEqual(messages, [
+                {"role": "user", "content": "First conversation"},
+                {"role": "assistant", "content": "First reply."},
+            ])
+            self.assertEqual(state.chat_id, first_id)
+            self.assertEqual(desktop.manage_chat(chat, desktop.CLEAR_CHAT), ("cleared", "Chat deleted."))
+            self.assertEqual(state.messages, [])
+            self.assertEqual(dict(state.chats()), {second_id: "Second conversation"})
+            self.assertEqual([row["text"] for row in state.notes()], ["Keep my local note."])
+            model.assert_not_called()
+
     def test_clear_failure_keeps_current_chat_and_context(self):
         with TemporaryDirectory() as folder:
             store = chat_state.ChatState(Path(folder), agent.Controller._check_components)

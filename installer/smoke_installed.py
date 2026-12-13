@@ -46,7 +46,7 @@ try:
     action.pack()
     clear = desktop.action_button(root, root, ttk, tk, "clear", lambda: activations.append("clear"))
     clear.pack()
-    for control, label in ((action, "Send"), (clear, "Clear")):
+    for control, label in ((action, "Send"), (clear, "Delete chat")):
         assert str(control.cget("text")) == label
         assert str(control.cget("compound")) == "image"
         assert control.cget("image")
@@ -59,7 +59,10 @@ try:
     assert activations == ["send", "stop"]
     root.update()
     assert radio.winfo_reqheight() >= round(root.winfo_fpixels("1i") * 48 / 96)
-    assert radio.winfo_reqheight() == action.winfo_reqheight() == clear.winfo_reqheight()
+    assert radio.winfo_reqheight() == action.winfo_reqheight()
+    header_action_height = round(root.winfo_fpixels("1i") * desktop.HEADER_ACTION_SIZE / 96)
+    assert clear.winfo_reqheight() == header_action_height
+    assert clear.winfo_reqwidth() == header_action_height < action.winfo_reqheight()
     assert action.winfo_reqwidth() < radio.winfo_reqwidth()
     assert str(style.layout(desktop.ACTION_PRIMARY_STYLE)[0][0]) == "Frankesso.RoundedActionPrimary"
     # Capture only this synthetic application window; never the runner desktop.
@@ -74,7 +77,11 @@ try:
     status = tk.StringVar(value="Ready.")
     header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
-    top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
+    top_actions = []
+    top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: top_actions.append("delete"))
+    top_new = desktop.action_button(root, header, ttk, tk, "new", lambda: top_actions.append("new"))
+    saved = ttk.Button(header, text="Saved chats", style=desktop.SECONDARY_BUTTON_STYLE)
+    desktop.place_header_history(top_new, saved)
     desktop.place_header_clear(top_clear)
     fixture.columnconfigure(0, weight=1)
     fixture.rowconfigure(4, weight=1)
@@ -118,6 +125,13 @@ try:
     assert bar_top - chat_panel.winfo_rooty() == desktop.SCROLLBAR_END_INSET
     assert chat_panel.winfo_rooty() + chat_panel.winfo_height() - bar_bottom == desktop.SCROLLBAR_END_INSET
     assert transcript.viewport.winfo_rooty() > bar_top
+    bar = transcript.scrollbar
+    middle = bar.winfo_width() // 2
+    elements = {bar.identify(middle, y) for y in range(bar.winfo_height())}
+    assert any(element.endswith(".thumb") for element in elements)
+    assert not any("arrow" in element or "grip" in element for element in elements)
+    pixel_width = round(root.winfo_fpixels("1i") * desktop.SCROLLBAR_WIDTH / 96)
+    assert abs(bar.winfo_width() - pixel_width) <= 1
     assert assistant_bubble.canvas.winfo_rootx() == transcript.stack.winfo_rootx()
     assert long_bubble.canvas.winfo_width() <= int(transcript.viewport.winfo_width() * .72)
     assert long_bubble.canvas.winfo_height() > user_bubble.canvas.winfo_height()
@@ -142,6 +156,27 @@ try:
     assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
     assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_clear.winfo_rootx()
     assert ready_label.winfo_rooty() < top_clear.winfo_rooty() + top_clear.winfo_height()
+    assert str(top_new.cget("text")) == "New chat"
+    assert str(top_clear.cget("text")) == "Delete chat"
+    assert str(saved.cget("text")) == "Saved chats"
+    assert saved.winfo_rootx() + saved.winfo_width() <= top_new.winfo_rootx()
+    assert top_new.winfo_rootx() + top_new.winfo_width() == top_clear.winfo_rootx()
+    assert top_new.winfo_rooty() == top_clear.winfo_rooty()
+    assert top_new.winfo_height() == top_clear.winfo_height() == header_action_height
+    for icon in ("new", "clear"):
+        glyph = root._frankesso_action_icons[icon]["normal"]
+        assert glyph.width() < top_new.winfo_width()
+        assert glyph.height() < top_new.winfo_height()
+    top_new.invoke()
+    top_clear.invoke()
+    assert top_actions == ["new", "delete"]
+    opened = []
+    picker = desktop.show_saved_chats(root, tk, ttk, "light", [("first", "Garden")], opened.append)
+    root.update()
+    listing = picker.nametowidget("saved_chats")
+    assert listing.get(0) == "Garden"
+    next(widget for widget in picker.winfo_children() if isinstance(widget, ttk.Button)).invoke()
+    assert opened == ["first"]
     assert top_clear.winfo_rooty() + top_clear.winfo_height() == header.winfo_rooty() + header.winfo_height()
     assert top_clear.winfo_rootx() + top_clear.winfo_width() == header.winfo_rootx() + header.winfo_width()
     assert top_clear.winfo_rooty() < composer_panel.winfo_rooty()
@@ -151,6 +186,13 @@ try:
         desktop.apply_chat_theme(root, ttk, mode, tk)
         assert root.cget("background").upper() == "#000000"
         assert style.lookup("Frankesso.TLabel", "foreground").upper() == "#FAF2E4"
+        colors = root._frankesso_scrollbar_images
+        page, ink = desktop.theme_colors(mode)
+        for name, color in (("trough", page), ("thumb", ink)):
+            raster = colors[name]
+            assert raster.get(raster.width() // 2, raster.height() // 2) == desktop.rgb(color)
+        assert style.lookup(desktop.ACTION_PRIMARY_STYLE, "background").upper() == "#383532"
+        assert style.lookup(desktop.ACTION_PRIMARY_STYLE, "foreground").upper() == "#FAF2E4"
         transcript.set_theme(mode)
         composer_field.configure(**desktop.chat_text_colors(mode))
         desktop.style_message_hint(message_hint, mode)
