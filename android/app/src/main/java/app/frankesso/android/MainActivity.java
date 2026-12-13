@@ -327,7 +327,7 @@ public final class MainActivity extends Activity {
         boolean use24Hour = DateFormat.is24HourFormat(this);
         String prompt;
         try {
-            prompt = chat.format(input, local, use24Hour);
+            prompt = chat.format(input);
         } catch (IllegalArgumentException e) {
             status.setText(e.getMessage());
             return;
@@ -588,24 +588,30 @@ public final class MainActivity extends Activity {
     }
 
     private void applyButtonTheme(View button, boolean primary) {
-        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        int[] disabledState = {-android.R.attr.state_enabled};
+        int[] focusState = {android.R.attr.state_enabled, android.R.attr.state_focused};
+        int[] defaultState = {};
         int shell = getColor(R.color.shell);
         int cream = getColor(R.color.cream);
-        int shellFeedback = getColor(R.color.cream_feedback);
-        ColorStateList content = new ColorStateList(states,
-                new int[]{getColor(R.color.cream_muted), primary ? shell : cream});
+        int charcoal = getColor(R.color.action_charcoal);
+        int feedback = getColor(R.color.cream_feedback);
+        boolean icon = button instanceof ImageButton;
+        var content = new ColorStateList(new int[][]{disabledState, defaultState},
+                new int[]{(cream & 0x00ffffff) | 0x66000000, cream});
+        if (icon) ((ImageButton) button).setImageTintList(content);
         if (button instanceof Button) ((Button) button).setTextColor(content);
-        if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
-        GradientDrawable disabled = surface(shell);
-        disabled.setStroke(dp(1), getColor(R.color.cream_disabled_outline));
-        GradientDrawable enabled = surface(primary ? cream : shell);
-        if (!primary) enabled.setStroke(dp(1), cream);
+
+        int normalFill = primary ? charcoal : shell;
+        int disabledFill = primary ? (charcoal & 0x00ffffff) | 0xa3000000 : shell;
+        GradientDrawable focused = surface(normalFill);
+        focused.setStroke(dp(2), cream);
         StateListDrawable fill = new StateListDrawable();
-        fill.addState(states[0], disabled);
-        fill.addState(states[1], enabled);
+        fill.addState(disabledState, surface(disabledFill));
+        fill.addState(focusState, focused);
+        fill.addState(defaultState, surface(normalFill));
         button.setBackgroundTintList(null);
-        int feedback = primary ? getColor(R.color.ink_feedback) : shellFeedback;
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedback), fill, null));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedback), fill,
+                surface(android.graphics.Color.WHITE)));
         button.setPadding(dp(12), 0, dp(12), 0);
     }
 

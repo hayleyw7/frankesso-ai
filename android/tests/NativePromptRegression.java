@@ -32,7 +32,7 @@ public final class NativePromptRegression {
 
     private static String infer(NativeModel model, ChatPrompt chat, String input) throws Exception {
         String direct = chat.clarificationReply(input);
-        return direct != null ? direct : model.reply(chat.format(input, CLOCK, false), new AtomicBoolean(), partial -> { });
+        return direct != null ? direct : model.reply(chat.format(input), new AtomicBoolean(), partial -> { });
     }
 
     private static void report(String name, String text) {

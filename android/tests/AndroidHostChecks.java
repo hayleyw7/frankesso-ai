@@ -177,11 +177,12 @@ public final class AndroidHostChecks {
         check("The device time is 12:00 PM.".equals(ChatPrompt.deviceClockReply("What time exactly?", after, false)));
         check("I do not have access to your location.".equals(ChatPrompt.deviceClockReply("What city am I in?", after, false)));
         check(ChatPrompt.deviceClockReply("What's in the news today?", after, false) == null);
-        check(chat.format("What's in the news today?", before, false).contains("The device's local date is December 31, 2026."));
-        String next = chat.format("What's in the news today?", after, false);
-        check(next.contains("The device's local date is January 1, 2027."));
-        check(!next.contains("December 31, 2026"));
-        check(next.contains("Device date is not a source date."));
+        String next = chat.format("What's in the news today?");
+        check(next.contains("Do not volunteer or guess the current date or time."));
+        check(!next.contains("The device's local date is"));
+        check(!next.contains("Its local time is"));
+        check(!next.contains("December 31, 2026") && !next.contains("January 1, 2027"));
+        check(next.contains("Never invent source dates or last updates."));
         check(next.contains("A scheduled term date does not prove who serves now."));
         check(next.contains("summarize what people report, not firsthand experience."));
         check(next.contains("6 ft (1.83 m), 68°F (20°C)"));

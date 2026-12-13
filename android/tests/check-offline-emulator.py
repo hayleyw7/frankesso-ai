@@ -95,10 +95,33 @@ def assert_system_palette(expected):
         interior = rgb(field[0] + 3 * (field[2] - field[0]) // 4, (field[1] + field[3]) // 2)
         top_edge = rgb((field[0] + field[2]) // 2, field[1])
         dark_edge_ok = expected != (10, 9, 9) or top_edge == expected
-        if shell == (0, 0, 0) and interior == expected and dark_edge_ok:
+        actions = [find(nodes, lambda n: n.get("content-desc") == label)
+                   for label in ("New chat", "Send")]
+
+        def action_glyph(node):
+            if node is None or node.get("enabled") != "true":
+                return None
+            x1, y1, x2, y2 = bounds(node)
+            if rgb(x1 + (x2 - x1) // 4, (y1 + y2) // 2) != (56, 53, 50):
+                return None
+            if rgb((x1 + x2) // 2, y1) != (56, 53, 50):
+                return None
+            cream = [(x, y) for y in range(y1, y2) for x in range(x1, x2)
+                     if rgb(x, y) == (250, 242, 228)]
+            if not cream:
+                return None
+            xs, ys = zip(*cream)
+            w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+            assert abs(min(xs) + max(xs) - x1 - x2) <= 3, "Action glyph not centered horizontally"
+            assert abs(min(ys) + max(ys) - y1 - y2) <= 3, "Action glyph not centered vertically"
+            return w, h
+
+        glyphs = [action_glyph(node) for node in actions]
+        matching_actions = all(glyphs) and all(abs(a - b) <= 2 for a, b in zip(*glyphs))
+        if shell == (0, 0, 0) and interior == expected and dark_edge_ok and matching_actions:
             return
         time.sleep(0.5)
-    raise RuntimeError(f"Expected black shell and composer fill {expected}.")
+    raise RuntimeError(f"Expected black shell, composer fill {expected}, and matching charcoal actions.")
 
 
 assert all(n.get("content-desc") != "Settings" and n.get("text") != "Settings" for n in screen())
@@ -132,6 +155,12 @@ def tap_text(label):
     tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == label), 15))
 
 
+adb("shell", "am", "force-stop", "app.frankesso.android.qwen15b")
+adb("shell", "am", "start", "-W", "-n", "app.frankesso.android.qwen15b/app.frankesso.android.MainActivity")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Ready."), 150)
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
+ask("What time is it?")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith("The device time is ")), 15)
 tap_action("New chat")
 tap_text("Cancel")
 wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)

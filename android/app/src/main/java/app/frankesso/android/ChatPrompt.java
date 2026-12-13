@@ -137,9 +137,7 @@ final class ChatPrompt {
         };
     }
 
-    String format(String input) { return format(input, LocalDateTime.now(), false); }
-
-    String format(String input, LocalDateTime local, boolean use24Hour) {
+    String format(String input) {
         if (bytes(input) > MAX_INPUT_BYTES) {
             throw new IllegalArgumentException("That message is too long for this small model.");
         }
@@ -153,12 +151,11 @@ final class ChatPrompt {
         }
         String system = "Answer directly and briefly. If unsure, say so. Do not invent facts. "
                 + "You are offline and have no tools or location access. "
-                + "The device's local date is " + LONG_DATE.format(local)
-                + ". Its local time is " + clockTime(local, use24Hour) + ". "
+                + "Do not volunteer or guess the current date or time. "
                 + "For current facts, use only a reliable dated source supplied in chat. Say what the source says as of its date and that you cannot verify whether it is still current. If there is no source, say you cannot verify. "
-                + "Device date is not a source date. Never invent source dates or last updates. A scheduled term date does not prove who serves now. "
+                + "Never invent source dates or last updates. A scheduled term date does not prove who serves now. "
                 + "For “what does X feel like?”, summarize what people report, not firsthand experience. "
-                + "Use the shown clock format without rounding. Spell dates Month D, YYYY. Default to US customary first with metric in parentheses, e.g. 6 ft (1.83 m), 68°F (20°C). Preserve requested or safety-critical source units.";
+                + "Spell dates Month D, YYYY. Default to US customary first with metric in parentheses, e.g. 6 ft (1.83 m), 68°F (20°C). Preserve requested or safety-critical source units.";
         return turn("system", system) + recent + user + suffix;
     }
 
