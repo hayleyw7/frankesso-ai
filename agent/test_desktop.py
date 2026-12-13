@@ -226,21 +226,25 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#0A0909"))
         self.assertEqual(desktop.chat_text_colors("dark")["background"], "#0A0909")
 
-    def test_progressive_test_and_model_replies_follow_same_history_commit(self):
+    def test_test_reply_is_immediate_while_generated_replies_can_be_deferred(self):
         with TemporaryDirectory() as folder:
             store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
-            wanted = "Signal received from the other side. Something knocked back. ☕"
             request = Mock(return_value={"content": "Plant a fern. 🌿"})
             chat = desktop.Chat(request, state=store)
+            wanted = "Signal received from the other side. Something knocked back. ☕"
             self.assertEqual(chat.ask("test", defer_history=True), wanted)
-            self.assertEqual("".join(desktop.reveal_chunks(wanted)), wanted)
-            self.assertEqual(list(desktop.reveal_chunks("🌿abcé")), ["🌿abc", "é"])
-            chat.finish(False)
-            self.assertEqual(store.messages, [])
+            self.assertIsNone(chat.pending)
+            self.assertEqual(store.messages[-1]["content"], wanted)
             request.assert_not_called()
+
+            before = list(store.messages)
+            self.assertEqual(list(desktop.reveal_chunks("🌿abcé")), ["🌿abc", "é"])
             reply = chat.ask("Name an easy plant.", defer_history=True)
             self.assertEqual("".join(desktop.reveal_chunks(reply)), "Plant a fern. 🌿")
-            self.assertEqual(store.messages, [])
+            self.assertEqual(store.messages, before)
+            chat.finish(False)
+            self.assertEqual(store.messages, before)
+            chat.ask("Name an easy plant.", defer_history=True)
             chat.finish(True)
             self.assertEqual(store.messages[-1]["content"], "Plant a fern. 🌿")
             self.assertEqual((desktop.REPLY_INTERVAL_MS, desktop.REPLY_STEP), (30, 4))

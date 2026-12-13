@@ -183,14 +183,10 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert reply.strip() and reply != "No response from the local model."
         assert worker.server.process.poll() is None
 
-        def ask(text, progressive=False, keep=True):
+        def ask(text):
             worker.inbox.put(text)
             event, message = worker.outbox.get(timeout=20)
-            assert event == ("progressive_reply" if progressive else "reply"), message
-            if progressive:
-                assert "".join(desktop.reveal_chunks(message)) == message
-                worker.inbox.put(keep)
-                assert worker.outbox.get(timeout=20)[0] == "ready"
+            assert event == "reply", message
             return message
 
         assert ask("What’s your favourite colour?") == "Crimson. It’s the only color that makes it through the portal intact."
@@ -201,7 +197,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert ask("Where are you from?") == "The side of the mirror that stays warm."
         assert ask("Favorite time of day?") == "Night."
         assert ask("What exact time is your favorite?") == "Midnight."
-        assert ask(" TEST ", progressive=True, keep=False) == "Signal received from the other side. Something knocked back. ☕"
+        assert ask(" TEST ") == "Signal received from the other side. Something knocked back. ☕"
         note_text = "Label the clay fern pots with teal ink."
         note_id = ask("Remember this: " + note_text).split()[-1]
         assert note_text in ask("/memories")
@@ -210,7 +206,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert worker.outbox.get(timeout=20)[0] == "ready"
         transcript = ask("/open " + chat_id)
         assert "Name one common plant." in transcript
-        assert "Signal received" not in transcript
+        assert "Signal received" in transcript
         assert note_id in ask("/memories")
         # A fresh object reads persisted chat data without the active UX state.
         saved = desktop.Chat(state=chat_state.ChatState(
@@ -218,7 +214,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert "Name one common plant." in saved.ask("/open " + chat_id)
         worker.inbox.put(None)
         assert worker.outbox.get(timeout=20)[0] == "ready"
-        ask("test", progressive=True)
+        ask("test")
         other_id = next(line.split()[0] for line in ask("/chats").splitlines()
                         if not line.startswith(chat_id))
         assert "Name one common plant." in ask("/open " + chat_id)

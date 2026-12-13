@@ -84,7 +84,7 @@ class Chat:
             return chat_state.missing_advice_topic(mode)
         if mode is None and (fixed := chat_state.direct_response(prompt)) is not None:
             if fixed == chat_state.TEST_REPLY:
-                return self.remember_reply(prompt, fixed, defer_history)
+                return self.remember_reply(prompt, fixed, defer_history=False)
             return fixed
         recent = []
         remaining = MAX_CONTEXT
