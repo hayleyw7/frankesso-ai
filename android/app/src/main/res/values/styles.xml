@@ -4,6 +4,6 @@
         <item name="android:colorAccent">@color/ink</item>
         <item name="android:colorControlActivated">@color/ink</item>
         <item name="android:colorControlNormal">@color/ink_muted</item>
-        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:windowBackground">@color/shell</item>
     </style>
 </resources>

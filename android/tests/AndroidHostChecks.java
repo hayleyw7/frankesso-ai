@@ -35,6 +35,44 @@ public final class AndroidHostChecks {
             Files.deleteIfExists(folder);
         }
 
+        Path chatFolder = Files.createTempDirectory("frankesso-chat-archive-");
+        try {
+            var archive = new ChatArchive(chatFolder);
+            String first = ChatArchive.newId();
+            String second = ChatArchive.newId();
+            check(archive.active() == null && archive.list().isEmpty());
+            var a = new ChatArchive.Turn("First chat\nwith a line break", "A reply", true);
+            var b = new ChatArchive.Turn("Second chat", "A preset", false);
+            archive.save(first, java.util.List.of(a));
+            archive.activate(first);
+            check(archive.active().equals(first));
+            archive.activate(null);
+            check(archive.active() == null && archive.list().size() == 1);
+            archive.save(second, java.util.List.of(b));
+            archive.activate(second);
+            var restarted = new ChatArchive(chatFolder);
+            check(restarted.active().equals(second) && restarted.list().size() == 2);
+            check(restarted.list().stream().anyMatch(entry ->
+                    entry.id.equals(first) && entry.title.equals("First chat with a line break")));
+            var firstTurn = restarted.load(first).get(0);
+            check(firstTurn.input.equals(a.input) && firstTurn.reply.equals(a.reply) && firstTurn.remember);
+            restarted.activate(first);
+            restarted.delete(first);
+            check(restarted.active() == null && restarted.list().size() == 1);
+            check(restarted.list().get(0).id.equals(second));
+            check(restarted.load(second).get(0).reply.equals(b.reply) && !restarted.load(second).get(0).remember);
+            rejects(() -> restarted.activate(first));
+            rejects(() -> restarted.delete("../a.chat"));
+            try (var files = Files.list(chatFolder)) {
+                check(files.noneMatch(file -> file.toString().endsWith(".part")));
+            }
+        } finally {
+            try (var files = Files.list(chatFolder)) {
+                for (Path path : files.toArray(Path[]::new)) Files.deleteIfExists(path);
+            }
+            Files.deleteIfExists(chatFolder);
+        }
+
         String crimson = "Crimson. It’s the only color that makes it through the portal intact.";
         for (String inquiry : new String[]{"What’s your favorite color?", "What's your favourite colour?!",
                 "WHAT IS YOUR FAVORITE COLOUR", " favorite color? ", "your favourite colour"}) {
@@ -139,11 +177,12 @@ public final class AndroidHostChecks {
         check("The device time is 12:00 PM.".equals(ChatPrompt.deviceClockReply("What time exactly?", after, false)));
         check("I do not have access to your location.".equals(ChatPrompt.deviceClockReply("What city am I in?", after, false)));
         check(ChatPrompt.deviceClockReply("What's in the news today?", after, false) == null);
-        check(chat.format("What's in the news today?", before, false).contains("The device's local date is December 31, 2026."));
-        String next = chat.format("What's in the news today?", after, false);
-        check(next.contains("The device's local date is January 1, 2027."));
-        check(!next.contains("December 31, 2026"));
-        check(next.contains("Device date is not a source date."));
+        String next = chat.format("What's in the news today?");
+        check(next.contains("Do not volunteer or guess the current date or time."));
+        check(!next.contains("The device's local date is"));
+        check(!next.contains("Its local time is"));
+        check(!next.contains("December 31, 2026") && !next.contains("January 1, 2027"));
+        check(next.contains("Never invent source dates or last updates."));
         check(next.contains("A scheduled term date does not prove who serves now."));
         check(next.contains("summarize what people report, not firsthand experience."));
         check(next.contains("6 ft (1.83 m), 68°F (20°C)"));

@@ -1,7 +1,12 @@
 <resources>
     <!-- Base RGB values come directly from the original bunny artwork. -->
+    <color name="shell">#000000</color>
     <color name="cream">#FAF2E4</color>
     <color name="ink">#0A0909</color>
+    <!-- Shared Windows and Android composer-action accent. -->
+    <color name="action_charcoal">#383532</color>
+    <color name="action_disabled_fill">#242220</color>
+    <color name="action_disabled_icon">#68645C</color>
     <color name="cream_disabled_outline">#4DFAF2E4</color>
     <color name="ink_disabled_outline">#4D0A0909</color>
     <color name="cream_muted">#B3FAF2E4</color>

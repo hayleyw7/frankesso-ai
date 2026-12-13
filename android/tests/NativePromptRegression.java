@@ -18,6 +18,9 @@ public final class NativePromptRegression {
             report("device time", ChatPrompt.deviceClockReply("What time is it?", CLOCK, false));
             report("exact time follow-up", ChatPrompt.deviceClockReply("I want the literal exact time", CLOCK.plusMinutes(1), false));
             report("Jupiter after identity", infer(model, chat, "Tell me two facts about Jupiter."));
+            report("fresh fifth planet", infer(model, new ChatPrompt(), "What's the fifth planet from the Sun?"));
+            report("fresh Earth moons", infer(model, new ChatPrompt(), "How many natural moons does Earth have?"));
+            report("fresh arithmetic", infer(model, new ChatPrompt(), "What is 8 times 7?"));
             report("specific president without source", infer(model, new ChatPrompt(), "Who is the president of the USA?"));
             report("president with dated source", infer(model, new ChatPrompt(),
                     "A Norvia government notice dated May 1, 2024 lists Mira Vale as president. Who is president of Norvia now?"));
@@ -29,7 +32,7 @@ public final class NativePromptRegression {
 
     private static String infer(NativeModel model, ChatPrompt chat, String input) throws Exception {
         String direct = chat.clarificationReply(input);
-        return direct != null ? direct : model.reply(chat.format(input, CLOCK, false), new AtomicBoolean(), partial -> { });
+        return direct != null ? direct : model.reply(chat.format(input), new AtomicBoolean(), partial -> { });
     }
 
     private static void report(String name, String text) {
