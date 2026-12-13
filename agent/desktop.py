@@ -559,9 +559,8 @@ def launch(tk, ttk, installed=False):
     logos = {variant: tk.PhotoImage(file=str(theme_brand_asset(variant))).subsample(3, 3)
              for variant in ("light", "dark")}
     brand = ttk.Label(header, style="Frankesso.TLabel", image=logos[mode])
-    brand.grid(row=0, column=0, rowspan=2, padx=(0, 12))
-    ttk.Label(header, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold")).grid(row=0, column=1, sticky="sw")
-    ttk.Label(header, style="Frankesso.TLabel", text="Offline chat").grid(row=1, column=1, sticky="nw")
+    brand.grid(row=0, column=0, padx=(0, 12))
+    ttk.Label(header, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold")).grid(row=0, column=1, sticky="w")
     status = tk.StringVar(value="Starting the local model…")
     ttk.Label(frame, style="Frankesso.TLabel", textvariable=status).grid(row=1, column=0, pady=(10, 6), sticky="w")
 
