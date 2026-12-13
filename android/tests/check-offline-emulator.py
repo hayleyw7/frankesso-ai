@@ -58,7 +58,7 @@ assert title_control is not None
 title_bounds = list(map(int, re.findall(r"\d+", title_control.get("bounds"))))
 assert status_bounds[0] == title_bounds[0] and title_bounds[3] <= status_bounds[1]
 assert title_bounds[2] <= clear_bounds[0]
-assert title_bounds[1] < clear_bounds[3] and clear_bounds[1] < title_bounds[3]
+assert 0 <= clear_bounds[3] - status_bounds[3] <= (clear_bounds[3] - clear_bounds[1]) // 4
 assert clear_bounds[3] < composer_bounds[1]
 
 

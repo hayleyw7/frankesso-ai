@@ -114,6 +114,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams clearSpace = (LinearLayout.LayoutParams) clearButton.getLayoutParams();
         clearSpace.setMargins(0, 0, 0, 0);
         clearSpace.setMarginStart(dp(8));
+        clearSpace.gravity = Gravity.BOTTOM;
         header.addView(clearButton);
         LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
         headerSpace.bottomMargin = dp(8);
@@ -506,7 +507,8 @@ public final class MainActivity extends Activity {
             button.setBackgroundTintList(null);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedbackColor()),
                     fill, surface(android.graphics.Color.WHITE)));
-            button.setPadding(dp(12), 0, dp(12), 0);
+            // Lower the glyph to the status line without shrinking Clear's 48dp touch target.
+            button.setPadding(dp(12), dp(20), dp(12), dp(4));
             return;
         }
         GradientDrawable disabled = surface(backgroundColor());
