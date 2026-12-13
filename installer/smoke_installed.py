@@ -62,7 +62,7 @@ try:
     assert radio.winfo_reqheight() == action.winfo_reqheight()
     header_action_height = round(root.winfo_fpixels("1i") * desktop.HEADER_ACTION_SIZE / 96)
     assert clear.winfo_reqheight() == header_action_height
-    assert clear.winfo_reqwidth() == header_action_height < action.winfo_reqheight()
+    assert clear.winfo_reqwidth() == header_action_height == action.winfo_reqheight()
     assert action.winfo_reqwidth() < radio.winfo_reqwidth()
     assert str(style.layout(desktop.ACTION_PRIMARY_STYLE)[0][0]) == "Frankesso.RoundedActionPrimary"
     # Capture only this synthetic application window; never the runner desktop.
@@ -78,11 +78,8 @@ try:
     header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_actions = []
-    top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: top_actions.append("delete"))
     top_new = desktop.action_button(root, header, ttk, tk, "new", lambda: top_actions.append("new"))
-    saved = ttk.Button(header, text="Saved chats", style=desktop.SECONDARY_BUTTON_STYLE)
-    desktop.place_header_history(top_new, saved)
-    desktop.place_header_clear(top_clear)
+    desktop.place_header_new(top_new)
     fixture.columnconfigure(0, weight=1)
     fixture.rowconfigure(4, weight=1)
     chat_panel = desktop.chat_panel(fixture, ttk)
@@ -154,32 +151,16 @@ try:
     assert composer_panel.winfo_height() == send_beside_input.winfo_height()
     assert ready_label.winfo_rootx() == title.winfo_rootx()
     assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
-    assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_clear.winfo_rootx()
-    assert ready_label.winfo_rooty() < top_clear.winfo_rooty() + top_clear.winfo_height()
+    assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_new.winfo_rootx()
     assert str(top_new.cget("text")) == "New chat"
-    assert str(top_clear.cget("text")) == "Delete chat"
-    assert str(saved.cget("text")) == "Saved chats"
-    assert saved.winfo_rootx() + saved.winfo_width() <= top_new.winfo_rootx()
-    assert top_new.winfo_rootx() + top_new.winfo_width() == top_clear.winfo_rootx()
-    assert top_new.winfo_rooty() == top_clear.winfo_rooty()
-    assert top_new.winfo_height() == top_clear.winfo_height() == header_action_height
-    for icon in ("new", "clear"):
-        glyph = root._frankesso_action_icons[icon]["normal"]
-        assert glyph.width() < top_new.winfo_width()
-        assert glyph.height() < top_new.winfo_height()
+    assert top_new.winfo_reqwidth() == send_beside_input.winfo_reqwidth()
+    assert top_new.winfo_reqheight() == send_beside_input.winfo_reqheight()
+    assert top_new.winfo_rootx() + top_new.winfo_width() == header.winfo_rootx() + header.winfo_width()
+    assert top_new.winfo_rooty() == header.winfo_rooty()
+    assert top_new.winfo_rooty() < composer_panel.winfo_rooty()
+    assert root._frankesso_action_icons["new"]["normal"].width() < top_new.winfo_width()
     top_new.invoke()
-    top_clear.invoke()
-    assert top_actions == ["new", "delete"]
-    opened = []
-    picker = desktop.show_saved_chats(root, tk, ttk, "light", [("first", "Garden")], opened.append)
-    root.update()
-    listing = picker.nametowidget("saved_chats")
-    assert listing.get(0) == "Garden"
-    next(widget for widget in picker.winfo_children() if isinstance(widget, ttk.Button)).invoke()
-    assert opened == ["first"]
-    assert top_clear.winfo_rooty() + top_clear.winfo_height() == header.winfo_rooty() + header.winfo_height()
-    assert top_clear.winfo_rootx() + top_clear.winfo_width() == header.winfo_rootx() + header.winfo_width()
-    assert top_clear.winfo_rooty() < composer_panel.winfo_rooty()
+    assert top_actions == ["new"]
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
     evidence.mkdir(exist_ok=True)
     for mode in ("light", "dark"):
@@ -288,28 +269,15 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
             assert event == expected, (event, payload)
             return payload
 
-        chat_id = chat_action(desktop.LIST_CHATS, "saved_chats")[0][0]
-        chat_action(desktop.NEW_CHAT, "new_chat")
-        transcript = chat_action((desktop.OPEN_CHAT, chat_id), "opened_chat")
-        assert any("Name one common plant." in row["content"] for row in transcript)
-        assert any("Signal received" in row["content"] for row in transcript)
-        assert note_id in ask("/memories")
-        # A fresh object reads persisted chat data without the active UX state.
-        saved = desktop.Chat(state=chat_state.ChatState(
-            chat_state.state_root(), desktop.agent.Controller._check_components))
-        assert "Name one common plant." in saved.ask("/open " + chat_id)
+        assert ask("/chats") == desktop.NO_CHAT_HISTORY
+        assert ask("/open " + "f" * 32) == desktop.NO_CHAT_HISTORY
+        assert ask("/delete " + "f" * 32) == desktop.NO_CHAT_HISTORY
         chat_action(desktop.NEW_CHAT, "new_chat")
         ask("test", progressive=True)
-        other_id = next(saved_id for saved_id, _ in chat_action(desktop.LIST_CHATS, "saved_chats")
-                        if saved_id != chat_id)
-        transcript = chat_action((desktop.OPEN_CHAT, chat_id), "opened_chat")
-        assert any("Name one common plant." in row["content"] for row in transcript)
-        chat_action(desktop.CLEAR_CHAT, "cleared")
-        assert set(dict(chat_action(desktop.LIST_CHATS, "saved_chats"))) == {other_id}
+        chat_action(desktop.NEW_CHAT, "new_chat")
         assert note_id in ask("/memories")
-        assert ask("Forget " + note_id) == "Note removed. Saved chats are unchanged."
+        assert ask("Forget " + note_id) == "Note removed."
         assert ask("/memories") == "No saved notes."
-        assert saved.ask("/delete " + other_id) == "Chat deleted."
     finally:
         worker.close()
         worker.thread.join(30)

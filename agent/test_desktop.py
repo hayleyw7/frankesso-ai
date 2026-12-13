@@ -56,9 +56,10 @@ class DesktopTests(unittest.TestCase):
             self.assertIn("teal ink", messages[1]["content"])
             self.assertFalse(request.call_args.kwargs["tools_enabled"])
             first_chat = store.chat_id
-            chat.new()
-            self.assertIn(first_chat, chat.ask("/chats"))
-            self.assertIn("run the tests", chat.ask("/open " + first_chat))
+            self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
+            self.assertNotIn(first_chat, dict(store.chats()))
+            self.assertEqual(chat.ask("/chats"), desktop.NO_CHAT_HISTORY)
+            self.assertEqual(chat.ask("/open " + first_chat), desktop.NO_CHAT_HISTORY)
             self.assertIn(note, chat.ask("/memories"))
             chat.ask("Forget " + note)
             self.assertEqual(chat.ask("/memories"), "No saved notes.")
@@ -189,7 +190,7 @@ class DesktopTests(unittest.TestCase):
             self.assertNotIn("Keep this chat", messages)
             self.assertNotIn("Partial prompt", messages)
 
-    def test_chat_actions_fresh_reopen_and_delete_are_local_and_distinct(self):
+    def test_new_erases_the_current_chat_and_keeps_notes_without_reopening_history(self):
         with TemporaryDirectory() as folder:
             state = chat_state.ChatState(Path(folder), agent.Controller._check_components)
             model = Mock()
@@ -197,26 +198,12 @@ class DesktopTests(unittest.TestCase):
             state.remember("Keep my local note.")
             chat.record("First conversation", "First reply.")
             first_id = state.chat_id
+            for command in ("/chats", "/open " + first_id, "/delete " + first_id, "/new"):
+                self.assertEqual(chat.ask(command), desktop.NO_CHAT_HISTORY)
+            self.assertEqual(state.chat_id, first_id)
             self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
             self.assertEqual(state.messages, [])
-            chat.record("Second conversation", "Second reply.")
-            second_id = state.chat_id
-            self.assertEqual(desktop.manage_chat(chat, desktop.LIST_CHATS)[0], "saved_chats")
-            self.assertEqual(dict(desktop.manage_chat(chat, desktop.LIST_CHATS)[1]),
-                             {first_id: "First conversation", second_id: "Second conversation"})
-            with self.assertRaises(ValueError):
-                desktop.manage_chat(chat, desktop.OPEN_CHAT, "f" * 32)
-            self.assertEqual(state.chat_id, second_id)
-            kind, messages = desktop.manage_chat(chat, desktop.OPEN_CHAT, first_id)
-            self.assertEqual(kind, "opened_chat")
-            self.assertEqual(messages, [
-                {"role": "user", "content": "First conversation"},
-                {"role": "assistant", "content": "First reply."},
-            ])
-            self.assertEqual(state.chat_id, first_id)
-            self.assertEqual(desktop.manage_chat(chat, desktop.CLEAR_CHAT), ("cleared", "Chat deleted."))
-            self.assertEqual(state.messages, [])
-            self.assertEqual(dict(state.chats()), {second_id: "Second conversation"})
+            self.assertNotIn(first_id, dict(state.chats()))
             self.assertEqual([row["text"] for row in state.notes()], ["Keep my local note."])
             model.assert_not_called()
 
