@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -103,7 +104,10 @@ public final class MainActivity extends Activity {
         // Same information order as desktop: brand, status, transcript, message, actions.
         LinearLayout header = row();
         bunny = new ImageView(this);
-        header.addView(bunny, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        bunny.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams bunnySize = new LinearLayout.LayoutParams(dp(42), dp(42));
+        bunnySize.gravity = Gravity.TOP;
+        header.addView(bunny, bunnySize);
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(8), 0, 0, 0);
@@ -159,7 +163,7 @@ public final class MainActivity extends Activity {
         composeRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = iconButton(true);
         setActionIcon(sendButton, R.drawable.chat_send, "Send");
-        sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
+        sendButton.setOnClickListener(v -> send());
         LinearLayout.LayoutParams sendSpace = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
         sendSpace.height = LinearLayout.LayoutParams.MATCH_PARENT;
         sendSpace.setMargins(0, 0, 0, 0);
@@ -199,6 +203,21 @@ public final class MainActivity extends Activity {
             newSize.width = side;
             newSize.height = side;
             newButton.setLayoutParams(newSize);
+        }
+        LinearLayout.LayoutParams bunnySize = (LinearLayout.LayoutParams) bunny.getLayoutParams();
+        if (bunnySize.width != side || bunnySize.height != side) {
+            bunnySize.width = side;
+            bunnySize.height = side;
+            bunny.setLayoutParams(bunnySize);
+            // The 256px asset has two transparent rows above and below its 252px-tall art.
+            // Fit the visible mark to the button's height with uniform scale.
+            float scale = side / 252f;
+            float centerOffset = (side - 256 * scale) / 2;
+            var matrix = new Matrix();
+            matrix.setScale(scale, scale);
+            matrix.postTranslate(centerOffset, centerOffset);
+            bunny.setScaleType(ImageView.ScaleType.MATRIX);
+            bunny.setImageMatrix(matrix);
         }
     }
 
@@ -387,14 +406,6 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void stopReply() {
-        ReplyInProgress reply = generation;
-        if (reply == null || reply.canceled.getAndSet(true)) return;
-        model.cancel();
-        status.setText("Stopping the reply…");
-        updateControls();
-    }
-
     private void renderReply(ReplyInProgress reply, String text) {
         if (!reply.shown.equals(text)) {
             if (reply.bubble == null) reply.bubble = addBubble(false);
@@ -440,11 +451,10 @@ public final class MainActivity extends Activity {
 
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
-        newButton.setEnabled(ready && !busy);
-        if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
-        else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
-        sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
-        composer.setEnabled(ready && !busy);
+        boolean canChat = ready && !busy;
+        newButton.setEnabled(canChat);
+        sendButton.setEnabled(canChat);
+        composer.setEnabled(canChat);
     }
 
     private void append(boolean user, String message) {

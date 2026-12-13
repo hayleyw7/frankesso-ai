@@ -73,6 +73,31 @@ assert new_bounds[2] - new_bounds[0] == new_bounds[3] - new_bounds[1], "New chat
 assert new_bounds[3] < composer_bounds[1]
 
 
+def capture_pixels():
+    raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=15)
+    width, height, pixel_format = struct.unpack_from("<III", raw)
+    if pixel_format not in (1, 2) or len(raw) < width * height * 4 + 12:
+        raise RuntimeError("Expected RGBA/RGBX emulator screenshot.")
+    pixels = raw[-width * height * 4:]
+
+    def rgb(x, y):
+        offset = (y * width + x) * 4
+        return tuple(pixels[offset:offset + 3])
+
+    return rgb
+
+
+def glyph_points(node, color, rgb):
+    x1, y1, x2, y2 = bounds(node)
+    return {(x, y) for y in range(y1, y2) for x in range(x1, x2) if rgb(x, y) == color}
+
+
+def normalized(points):
+    x0 = min(x for x, _ in points)
+    y0 = min(y for _, y in points)
+    return {(x - x0, y - y0) for x, y in points}
+
+
 def assert_system_palette(expected):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
@@ -83,15 +108,7 @@ def assert_system_palette(expected):
             continue
         head = list(map(int, re.findall(r"\d+", title_node.get("bounds"))))
         field = list(map(int, re.findall(r"\d+", input_node.get("bounds"))))
-        raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=15)
-        width, height, pixel_format = struct.unpack_from("<III", raw)
-        if pixel_format not in (1, 2) or len(raw) < width * height * 4 + 12:
-            raise RuntimeError("Expected RGBA/RGBX emulator screenshot.")
-        pixels = raw[-width * height * 4:]
-
-        def rgb(x, y):
-            offset = (y * width + x) * 4
-            return tuple(pixels[offset:offset + 3])
+        rgb = capture_pixels()
 
         shell = rgb(max(0, field[0] // 2), (head[1] + head[3]) // 2)
         interior = rgb(field[0] + 3 * (field[2] - field[0]) // 4, (field[1] + field[3]) // 2)
@@ -108,8 +125,7 @@ def assert_system_palette(expected):
                 return None
             if rgb((x1 + x2) // 2, y1) != (56, 53, 50):
                 return None
-            cream = [(x, y) for y in range(y1, y2) for x in range(x1, x2)
-                     if rgb(x, y) == (250, 242, 228)]
+            cream = glyph_points(node, (250, 242, 228), rgb)
             if not cream:
                 return None
             xs, ys = zip(*cream)
@@ -121,7 +137,16 @@ def assert_system_palette(expected):
         glyphs = [action_glyph(node) for node in actions]
         matching_actions = all(glyphs) and all(abs(a - b) <= 2 for a, b in zip(*glyphs))
         if shell == (0, 0, 0) and interior == expected and dark_edge_ok and matching_actions:
-            return
+            new = bounds(actions[0])
+            logo_points = [(x, y) for y in range(new[1], new[3]) for x in range(field[0], head[0])
+                           if rgb(x, y) != (0, 0, 0)]
+            assert logo_points, "The bunny mark is missing."
+            lx, ly = zip(*logo_points)
+            logo_height = max(ly) - min(ly) + 1
+            logo_width = max(lx) - min(lx) + 1
+            assert 0 <= new[3] - new[1] - logo_height <= 4, "Bunny and buttons must match in height."
+            assert .67 <= logo_width / logo_height <= .78, "The bunny's aspect ratio changed."
+            return normalized(glyph_points(actions[1], (250, 242, 228), rgb))
         time.sleep(0.5)
     raise RuntimeError(f"Expected black shell, composer fill {expected}, and matching charcoal actions.")
 
@@ -146,7 +171,7 @@ adb("shell", "cmd", "uimode", "night", "yes")
 assert_system_palette((10, 9, 9))
 wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
 adb("shell", "cmd", "uimode", "night", "no")
-assert_system_palette((250, 242, 228))
+enabled_arrow = assert_system_palette((250, 242, 228))
 wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
 def tap_action(name):
     tap(wait_for(lambda nodes: find(nodes, lambda n:
@@ -171,8 +196,27 @@ tap_text("New chat")
 wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
 assert not find(screen(), lambda n: n.get("content-desc") in ("Saved chats", "Delete chat"))
 print("New chat cancellation keeps the old text and confirmed New chat erases it without a reopen control.", flush=True)
-ask("Name a flower.")
+long_question = "List ten ideas for a small herb garden."
+ask(long_question)
 started = time.monotonic()
+
+
+def busy_arrow(nodes):
+    if not any(n.get("text") in ("Thinking…", "Typing…") for n in nodes):
+        return None
+    assert not find(nodes, lambda n: n.get("content-desc") == "Stop"), "Unexpected Stop control."
+    send = find(nodes, lambda n: n.get("content-desc") == "Send")
+    assert send is not None and send.get("enabled") == "false", "Send must remain visible and disabled."
+    disabled_points = glyph_points(send, (104, 100, 92), capture_pixels())
+    if not disabled_points:
+        return None  # A repaint may race the accessibility snapshot.
+    disabled_arrow = normalized(disabled_points)
+    assert len(enabled_arrow & disabled_arrow) / len(enabled_arrow | disabled_arrow) >= .85, (
+        "The disabled Send glyph must remain the up arrow.")
+    return True
+
+
+wait_for(busy_arrow, 15)
 
 
 def completed(nodes):
@@ -181,7 +225,7 @@ def completed(nodes):
     if any(t.startswith(errors) for t in texts):
         raise RuntimeError("Offline generation did not complete: " + repr(texts))
     if "Ready." in texts:
-        if "Name a flower." in texts and any(
+        if long_question in texts and any(
                 n.get("content-desc", "").startswith("Frankesso: ") and n.get("text", "").strip()
                 for n in nodes):
             return True
