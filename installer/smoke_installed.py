@@ -76,12 +76,12 @@ try:
     assert logo.transparency_get(0, 0)
     status = tk.StringVar(value="Ready.")
     header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
-    header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
+    header.grid(row=0, column=0, sticky="ew", pady=(0, desktop.CHAT_ACTION_INSET))
     top_actions = []
     fixture.columnconfigure(0, weight=1)
     fixture.rowconfigure(4, weight=1)
     chat_panel = desktop.chat_panel(fixture, ttk)
-    chat_panel.grid(row=4, column=0, columnspan=4, sticky="nsew", pady=6)
+    chat_panel.grid(row=4, column=0, sticky="nsew")
     chat_panel.columnconfigure(0, weight=1)
     chat_panel.rowconfigure(0, weight=1)
     transcript = desktop.BubbleTranscript(tk, ttk, chat_panel, "light")
@@ -93,15 +93,19 @@ try:
     transcript.extend(assistant_bubble, " is a great place to start.")
     long_bubble = transcript.append("You", long_prompt)
 
-    composer_panel = desktop.chat_panel(fixture, ttk, input_field=True)
-    composer_panel.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=6)
+    composer_row = ttk.Frame(fixture, style="Frankesso.TFrame")
+    composer_row.grid(row=5, column=0, sticky="ew", pady=(desktop.CHAT_ACTION_INSET, 0))
+    composer_row.columnconfigure(0, weight=1)
+    composer_panel = desktop.chat_panel(composer_row, ttk, input_field=True)
+    composer_panel.grid(row=0, column=0, sticky="nsew")
     composer_panel.columnconfigure(0, weight=1)
     composer_field = tk.Text(composer_panel, height=3, width=20, font=transcript.font, **desktop.chat_text_colors())
     desktop.bind_chat_zoom(root, transcript)
     composer_field.grid(row=0, column=0, sticky="ew")
     message_hint = desktop.attach_message_hint(tk, composer_field, "light")
-    send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
-    send_beside_input.grid(row=5, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
+    send_beside_input = desktop.composer_send_button(
+        root, composer_row, composer_panel, ttk, tk, lambda: None,
+    )
     top_new = desktop.header_new_button(root, header, ttk, tk, send_beside_input,
                                        lambda: top_actions.append("new"))
     root.deiconify()
@@ -155,8 +159,13 @@ try:
     assert str(top_new.cget("text")) == "New chat"
     assert top_new.winfo_width() == send_beside_input.winfo_width()
     assert top_new.winfo_height() == send_beside_input.winfo_height()
+    assert top_new.winfo_width() == top_new.winfo_height()
+    assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
+    top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
+    bottom_gap = send_beside_input.winfo_rooty() - (chat_panel.winfo_rooty() + chat_panel.winfo_height())
+    assert top_gap == bottom_gap == desktop.CHAT_ACTION_INSET
     assert top_new.winfo_rootx() + top_new.winfo_width() == header.winfo_rootx() + header.winfo_width()
-    assert top_new.winfo_rooty() == header.winfo_rooty()
+    assert top_new.winfo_rooty() + top_new.winfo_height() == header.winfo_rooty() + header.winfo_height()
     assert top_new.winfo_rooty() < composer_panel.winfo_rooty()
     assert root._frankesso_action_icons["new"]["normal"].width() < top_new.winfo_width()
     top_new.invoke()
@@ -202,6 +211,11 @@ try:
     root.update()
     assert transcript.font.cget("size") == 15
     assert top_new.winfo_height() == send_beside_input.winfo_height()
+    assert top_new.winfo_width() == top_new.winfo_height()
+    assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
+    top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
+    bottom_gap = send_beside_input.winfo_rooty() - (chat_panel.winfo_rooty() + chat_panel.winfo_height())
+    assert top_gap == bottom_gap == desktop.CHAT_ACTION_INSET
     assert long_bubble.canvas.winfo_height() > old_height
     transcript.change_font_size(-1)
     assert transcript.font.cget("size") == 14

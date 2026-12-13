@@ -265,6 +265,7 @@ BUTTON_HEIGHT = 48
 BUTTON_RADIUS = 10
 BUTTON_WIDTH = 112
 BUTTON_GAP = 8
+CHAT_ACTION_INSET = 12
 PRIMARY_BUTTON_STYLE = "Frankesso.Primary.TButton"
 SECONDARY_BUTTON_STYLE = "Frankesso.Secondary.TButton"
 ACTION_SIZE = 48
@@ -550,11 +551,29 @@ def chat_header(parent, ttk, logo, status):
 
 
 
+def composer_send_button(root, row, composer, ttk, tk, command):
+    # The composer determines the row height; the button only supplies its width.
+    slot = ttk.Frame(row, style="Frankesso.TFrame", width=composer.winfo_reqheight(), height=1)
+    slot.grid(row=0, column=1, sticky="ns", padx=(BUTTON_GAP, 0))
+    slot.grid_propagate(False)
+    slot.columnconfigure(0, weight=1)
+    slot.rowconfigure(0, weight=1)
+    button = action_button(root, slot, ttk, tk, "send", command)
+    button.grid(sticky="nsew")
+
+    def sync(event):
+        if int(slot.cget("width")) != event.height:
+            slot.configure(width=event.height)
+
+    composer.bind("<Configure>", sync, add="+")
+    return button
+
+
 def header_new_button(root, header, ttk, tk, send_button, command):
     # Send stretches with the composer. Match its laid-out size, not its requested size.
     slot = ttk.Frame(header, style="Frankesso.TFrame",
                      width=send_button.winfo_reqwidth(), height=send_button.winfo_reqheight())
-    slot.grid(row=0, column=2, sticky="ne")
+    slot.grid(row=0, column=2, sticky="se")
     slot.grid_propagate(False)
     slot.columnconfigure(0, weight=1)
     slot.rowconfigure(0, weight=1)
@@ -875,7 +894,7 @@ def launch(tk, ttk, installed=False):
     logo = tk.PhotoImage(file=str(theme_brand_asset("dark"))).subsample(3, 3)
     status = tk.StringVar(value="Starting the local model…")
     header, _, _, _ = chat_header(frame, ttk, logo, status)
-    header.grid(row=0, column=0, pady=(0, 8), sticky="ew")
+    header.grid(row=0, column=0, pady=(0, CHAT_ACTION_INSET), sticky="ew")
 
     chat_frame = chat_panel(frame, ttk)
     chat_frame.grid(row=3, column=0, sticky="nsew")
@@ -884,7 +903,7 @@ def launch(tk, ttk, installed=False):
     output = BubbleTranscript(tk, ttk, chat_frame, mode)
 
     composer_row = ttk.Frame(frame, style="Frankesso.TFrame")
-    composer_row.grid(row=5, column=0, pady=(12, 0), sticky="ew")
+    composer_row.grid(row=5, column=0, pady=(CHAT_ACTION_INSET, 0), sticky="ew")
     composer_row.columnconfigure(0, weight=1)
     composer = chat_panel(composer_row, ttk, input_field=True)
     composer.grid(row=0, column=0, sticky="nsew")
@@ -991,8 +1010,7 @@ def launch(tk, ttk, installed=False):
         status.set("Starting a new chat…")
         queue_chat_action(NEW_CHAT)
 
-    send_button = action_button(root, composer_row, ttk, tk, "send", send)
-    send_button.grid(row=0, column=1, sticky="nse", padx=(BUTTON_GAP, 0))
+    send_button = composer_send_button(root, composer_row, composer, ttk, tk, send)
     new_button = header_new_button(root, header, ttk, tk, send_button, start_new_chat)
     available(False)
     entry.bind("<Return>", send)
