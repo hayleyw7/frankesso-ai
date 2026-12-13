@@ -435,11 +435,14 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
                 image[state] = tk.PhotoImage(master=root, data=encoded)
         name = "Frankesso.Rounded" + role
         if name not in style.element_names():
+            # The full-size Clear glyph already includes its own transparent inset.
+            # Separate image slicing from content padding so it stays a 48 dp target.
+            options = {"padding": (0, 0, 0, 0)} if role == "ActionSecondary" else {}
             style.element_create(name, "image", image["normal"],
                                  ("disabled", image["disabled"]), ("pressed", image["active"]),
                                  ("focus", image["focus"]), ("active", image["active"]),
                                  border=(round((BUTTON_RADIUS + 1) * scale / 100),) * 4,
-                                 sticky="nsew")
+                                 sticky="nsew", **options)
             style.layout(f"Frankesso.{role}.TButton", [(name, {"sticky": "nsew", "children": [
                 ("Button.padding", {"sticky": "nsew", "children": [
                     ("Button.label", {"sticky": "nsew"}),
