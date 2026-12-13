@@ -301,6 +301,21 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(raw[4], 0)
             self.assertIn(255, (raw[y * 145 + x * 4 + 4] for y in range(36) for x in range(36)))
 
+    def test_header_clear_icon_stays_right_aligned_at_scaled_dpi(self):
+        import zlib
+
+        for scale in (100, 150, 200):
+            png = desktop.action_icon_png("clear", desktop.CREAM, scale, align_right=True)
+            width, height = struct.unpack(">II", png[16:24])
+            self.assertEqual(width, round(48 * scale / 100))
+            self.assertEqual(height, round(24 * scale / 100))
+            size = struct.unpack(">I", png[33:37])[0]
+            pixels = zlib.decompress(png[41:41 + size])
+            painted = [x for y in range(height) for x in range(width)
+                       if pixels[y * (width * 4 + 1) + 4 + x * 4] > 128]
+            self.assertGreater(min(painted), width // 2)
+            self.assertLessEqual(width - 1 - max(painted), round(3 * scale / 100))
+
     def test_chat_panels_have_rounded_surfaces_in_both_themes(self):
         for mode in ("light", "dark"):
             page, foreground = desktop.theme_colors(mode)

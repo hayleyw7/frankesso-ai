@@ -287,7 +287,7 @@ def rounded_png(fill, outline=None, scale=100, width=BUTTON_WIDTH,
 
 
 @lru_cache(maxsize=32)
-def action_icon_png(action, color, scale=100):
+def action_icon_png(action, color, scale=100, align_right=False):
     """Rasterize crisp stroke icons into a transparent, DPI-scaled Tk image."""
     strokes = {
         "send": ((12, 19, 12, 5), (12, 5, 6, 11), (12, 5, 18, 11)),
@@ -305,13 +305,16 @@ def action_icon_png(action, color, scale=100):
         return math.hypot(x - ax - t * dx, y - ay - t * dy)
 
     factor = scale / 100
-    w = round(24 * factor)
+    width = ACTION_SIZE if align_right else 24
+    # The Clear glyph sits by the right edge of a full-size hit target.
+    offset = width - 22 if align_right else 0
+    w, h = round(width * factor), round(24 * factor)
     ink = rgb(color)
     rows = bytearray()
-    for iy in range(w):
+    for iy in range(h):
         rows.append(0)
         for ix in range(w):
-            x, y = (ix + .5) / factor, (iy + .5) / factor
+            x, y = (ix + .5) / factor - offset, (iy + .5) / factor
             signed_distance = min(distance(x, y, stroke) for stroke in strokes) - 1
             if action == "stop" and 8 <= x <= 16 and 8 <= y <= 16:
                 signed_distance = -1
@@ -321,7 +324,7 @@ def action_icon_png(action, color, scale=100):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, w, 8, 6, 0, 0, 0))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
@@ -331,7 +334,7 @@ def apply_action_icons(root, tk, page, foreground, scale):
         states = images.setdefault(action, {})
         normal = foreground if action == "clear" else page
         for state, color in (("normal", normal), ("disabled", blend(foreground, page, DISABLED_LABEL_ALPHA))):
-            data = base64.b64encode(action_icon_png(action, color, scale)).decode("ascii")
+            data = base64.b64encode(action_icon_png(action, color, scale, align_right=action == "clear")).decode("ascii")
             if state in states:
                 states[state].configure(data=data)
             else:
@@ -514,7 +517,7 @@ def apply_chat_theme(root, ttk, mode="light", tk=None):
         (ACTION_SECONDARY_STYLE, SHELL, CREAM),
     ):
         style.configure(name, background=background, foreground=foreground, anchor="center",
-                        padding=(12, 0))
+                        padding=(0, 0) if name == ACTION_SECONDARY_STYLE else (12, 0))
         style.map(name, foreground=[("disabled", blend(CREAM, SHELL, DISABLED_LABEL_ALPHA))])
     if tk is not None:
         apply_button_surfaces(root, ttk, tk, style, SHELL, CREAM)
