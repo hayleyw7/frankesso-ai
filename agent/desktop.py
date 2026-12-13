@@ -578,8 +578,11 @@ def launch(tk, ttk, installed=False):
 
     ttk.Label(frame, style="Frankesso.TLabel", text="Message  ·  Enter to send, Shift+Enter for a new line").grid(
         row=4, column=0, pady=(12, 4), sticky="w")
-    composer = chat_panel(frame, ttk, input_field=True)
-    composer.grid(row=5, column=0, sticky="ew")
+    composer_row = ttk.Frame(frame, style="Frankesso.TFrame")
+    composer_row.grid(row=5, column=0, sticky="ew")
+    composer_row.columnconfigure(0, weight=1)
+    composer = chat_panel(composer_row, ttk, input_field=True)
+    composer.grid(row=0, column=0, sticky="ew")
     composer.columnconfigure(0, weight=1)
     entry = tk.Text(composer, wrap="word", height=3, font=("Segoe UI", 11), padx=0, pady=0, **chat_text_colors(mode))
     entry.grid(row=0, column=0, sticky="ew")
@@ -690,8 +693,8 @@ def launch(tk, ttk, installed=False):
         status.set("Clearing this chat…")
         worker.inbox.put(CLEAR_CHAT)
 
-    send_button = action_button(root, buttons, ttk, tk, "send", send)
-    send_button.pack(side="right")
+    send_button = action_button(root, composer_row, ttk, tk, "send", send)
+    send_button.grid(row=0, column=1, sticky="se", padx=(BUTTON_GAP, 0))
     new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
     new_button.pack(side="right", padx=(0, BUTTON_GAP))
     clear_button = action_button(root, buttons, ttk, tk, "clear", clear_chat)

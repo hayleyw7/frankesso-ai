@@ -88,7 +88,7 @@ try:
     sample_text = []
     for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
-        panel.grid(row=row, column=0, columnspan=4, sticky="ew", pady=6)
+        panel.grid(row=row, column=0, columnspan=4 if row == 4 else 3, sticky="ew", pady=6)
         panel.columnconfigure(0, weight=1)
         field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
         field.grid(row=0, column=0, sticky="ew")
@@ -103,9 +103,17 @@ try:
             assert "chat_assistant" in field.tag_names("3.0")
         else:
             field.insert("1.0", label)
+            send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
+            send_beside_input.grid(row=row, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="se")
         sample_text.append(field)
     root.deiconify()
     root.lift()
+    root.update()
+    composer_field = sample_text[1]
+    assert composer_field.winfo_rootx() + composer_field.winfo_width() <= send_beside_input.winfo_rootx()
+    assert max(composer_field.winfo_rooty(), send_beside_input.winfo_rooty()) < min(
+        composer_field.winfo_rooty() + composer_field.winfo_height(),
+        send_beside_input.winfo_rooty() + send_beside_input.winfo_height())
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
     evidence.mkdir(exist_ok=True)
     for mode in ("light", "dark"):
