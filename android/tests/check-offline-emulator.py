@@ -38,6 +38,28 @@ def tap(n):
 
 wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Ready."), 150)
 print("Fresh bundled model prepared and opened in Android while offline.", flush=True)
+controls = screen()
+clear_control = find(controls, lambda n: n.get("content-desc") == "Clear")
+send_control = find(controls, lambda n: n.get("content-desc") == "Send")
+assert clear_control is not None and send_control is not None
+assert not clear_control.get("text") and not send_control.get("text")
+composer_control = find(controls, lambda n: n.get("class") == "android.widget.EditText")
+assert composer_control is not None
+clear_bounds = list(map(int, re.findall(r"\d+", clear_control.get("bounds"))))
+send_bounds = list(map(int, re.findall(r"\d+", send_control.get("bounds"))))
+composer_bounds = list(map(int, re.findall(r"\d+", composer_control.get("bounds"))))
+assert composer_bounds[2] <= send_bounds[0]                # Send sits to the right of the input.
+assert composer_bounds[1::2] == send_bounds[1::2]            # Send matches the field height.
+status_control = find(controls, lambda n: n.get("text") == "Ready.")
+assert status_control is not None
+status_bounds = list(map(int, re.findall(r"\d+", status_control.get("bounds"))))
+title_control = find(controls, lambda n: n.get("text") == "Frankesso")
+assert title_control is not None
+title_bounds = list(map(int, re.findall(r"\d+", title_control.get("bounds"))))
+assert status_bounds[0] == title_bounds[0] and title_bounds[3] <= status_bounds[1]
+assert title_bounds[2] <= clear_bounds[0]
+assert title_bounds[1] < clear_bounds[3] and clear_bounds[1] < title_bounds[3]
+assert clear_bounds[3] < composer_bounds[1]
 
 
 def assert_system_palette(expected):
@@ -61,7 +83,7 @@ assert all(n.get("content-desc") != "Settings" and n.get("text") != "Settings" f
 def ask(query):
     tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("class") == "android.widget.EditText"), 15))
     adb("shell", "input", "text", query.replace(" ", "%s"))
-    tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Send" and n.get("enabled") == "true"), 15))
+    tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("content-desc") == "Send" and n.get("enabled") == "true"), 15))
 
 
 ask("test")
@@ -77,7 +99,7 @@ wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
 adb("shell", "cmd", "uimode", "night", "no")
 assert_system_palette((250, 242, 228))
 wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
-tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Clear" and n.get("enabled") == "true"), 15))
+tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("content-desc") == "Clear" and n.get("enabled") == "true"), 15))
 wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
 ask("Name a flower.")
 started = time.monotonic()

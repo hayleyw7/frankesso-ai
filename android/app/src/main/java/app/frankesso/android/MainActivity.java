@@ -19,6 +19,7 @@ import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -46,8 +47,6 @@ public final class MainActivity extends Activity {
     private LinearLayout page;
     private ImageView bunny;
     private TextView title;
-    private TextView subtitle;
-    private TextView messageLabel;
     private boolean dark;
     private TextView status;
     private LinearLayout transcript;
@@ -55,8 +54,8 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private EditText composer;
     private Button retryButton;
-    private Button clearButton;
-    private Button sendButton;
+    private ImageButton clearButton;
+    private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
     private ReplyInProgress generation;
@@ -64,13 +63,11 @@ public final class MainActivity extends Activity {
     private static final class ReplyInProgress {
         final String input;
         TextView bubble;
-        final boolean nativeReply;
         final AtomicBoolean canceled = new AtomicBoolean();
         String shown = "";
 
-        ReplyInProgress(String input, boolean nativeReply) {
+        ReplyInProgress(String input) {
             this.input = input;
-            this.nativeReply = nativeReply;
         }
     }
 
@@ -102,15 +99,25 @@ public final class MainActivity extends Activity {
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
-        subtitle = label(getString(R.string.offline_chat_label), 13);
-        brand.addView(subtitle);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        page.addView(header);
-
-        status = label("", 14);
-        status.setPadding(0, dp(10), 0, dp(6));
+        status = label("", 13);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        page.addView(status);
+        brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        clearButton = iconButton(false);
+        setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
+        clearButton.setOnClickListener(v -> {
+            chat.clear();
+            transcript.removeAllViews();
+            transcriptLength = 0;
+            composer.setText("");
+        });
+        LinearLayout.LayoutParams clearSpace = (LinearLayout.LayoutParams) clearButton.getLayoutParams();
+        clearSpace.setMargins(0, 0, 0, 0);
+        clearSpace.setMarginStart(dp(8));
+        header.addView(clearButton);
+        LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
+        headerSpace.bottomMargin = dp(8);
+        page.addView(header, headerSpace);
 
         retryButton = actionButton(false);
         retryButton.setText("Retry setup");
@@ -127,17 +134,14 @@ public final class MainActivity extends Activity {
         scroll.addView(transcript, new ScrollView.LayoutParams(-1, -2));
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        messageLabel = label("Message", 14);
-        messageLabel.setPadding(0, dp(10), 0, dp(4));
-        page.addView(messageLabel);
-
         composer = new EditText(this);
         composer.setId(View.generateViewId());
-        messageLabel.setLabelFor(composer.getId());
+        composer.setHint("Message…");
         composer.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setGravity(Gravity.TOP | Gravity.START);
         composer.setMinLines(2);
+        composer.setMinimumHeight(dp(48));
         composer.setMaxLines(3);
         composer.setTextSize(16);
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -149,24 +153,22 @@ public final class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) send();
             return true;
         });
-        page.addView(composer, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout actions = row();
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        clearButton = actionButton(false);
-        clearButton.setText("Clear");
-        clearButton.setOnClickListener(v -> {
-            chat.clear();
-            transcript.removeAllViews();
-            transcriptLength = 0;
-            composer.setText("");
-        });
-        actions.addView(clearButton);
-        sendButton = actionButton(true);
-        sendButton.setText("Send");
+        LinearLayout composeRow = row();
+        composeRow.setGravity(Gravity.BOTTOM);
+        composeRow.setBaselineAligned(false);
+        composeRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        sendButton = iconButton(true);
+        setActionIcon(sendButton, R.drawable.chat_send, "Send");
         sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
-        actions.addView(sendButton);
-        page.addView(actions);
+        LinearLayout.LayoutParams sendSpace = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        sendSpace.height = LinearLayout.LayoutParams.MATCH_PARENT;
+        sendSpace.setMargins(0, 0, 0, 0);
+        sendSpace.setMarginStart(dp(8));
+        composeRow.addView(sendButton);
+        LinearLayout.LayoutParams composerSpace = new LinearLayout.LayoutParams(-1, -2);
+        composerSpace.topMargin = dp(12);
+        page.addView(composeRow, composerSpace);
+
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);
         prepareModel();
@@ -239,11 +241,11 @@ public final class MainActivity extends Activity {
         }
         composer.setText("");
         append(true, input);
-        boolean test = "test".equalsIgnoreCase(input);
-        String preset = test ? null : ChatPrompt.deviceClockReply(input, local, use24Hour);
-        if (!test && preset == null) preset = ChatPrompt.capabilityReply(input);
-        if (!test && preset == null) preset = chat.clarificationReply(input);
-        if (!test && preset == null) preset = ChatPrompt.personaReply(input);
+        String preset = "test".equalsIgnoreCase(input)
+                ? ChatPrompt.TEST_REPLY : ChatPrompt.deviceClockReply(input, local, use24Hour);
+        if (preset == null) preset = ChatPrompt.capabilityReply(input);
+        if (preset == null) preset = chat.clarificationReply(input);
+        if (preset == null) preset = ChatPrompt.personaReply(input);
         if (preset != null) {
             append(false, preset);
             // Keep persona replies out of model context, but preserve a clarification for the follow-up.
@@ -251,7 +253,7 @@ public final class MainActivity extends Activity {
             status.setText("Ready.");
             return;
         }
-        ReplyInProgress reply = new ReplyInProgress(input, !test);
+        ReplyInProgress reply = new ReplyInProgress(input);
         generation = reply;
         busy = true;
         status.setText("Starting a local reply…");
@@ -265,13 +267,8 @@ public final class MainActivity extends Activity {
                         if (firstText) status.setText("Replying offline…");
                     }
                 });
-                String text = reply.nativeReply
-                        ? model.reply(prompt, reply.canceled, progress)
-                        : LocalReply.stream(ChatPrompt.TEST_REPLY, reply.canceled, progress);
+                String text = model.reply(prompt, reply.canceled, progress);
                 onUi(() -> finishReply(reply, text, null));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                onUi(() -> finishReply(reply, "", "Reply stopped."));
             } catch (TimeoutException e) {
                 onUi(() -> finishReply(reply, "", "Reply stopped at the one-minute limit. Try a shorter message."));
             } catch (RuntimeException | LinkageError e) {
@@ -283,7 +280,7 @@ public final class MainActivity extends Activity {
     private void stopReply() {
         ReplyInProgress reply = generation;
         if (reply == null || reply.canceled.getAndSet(true)) return;
-        if (reply.nativeReply) model.cancel();
+        model.cancel();
         status.setText("Stopping the reply…");
         updateControls();
     }
@@ -310,7 +307,7 @@ public final class MainActivity extends Activity {
         } else if (text.isEmpty()) {
             status.setText("No reply. Try rephrasing.");
         } else {
-            if (reply.nativeReply) chat.rememberTurn(reply.input, text);
+            chat.rememberTurn(reply.input, text);
             status.setText("Ready.");
         }
         generation = null;
@@ -334,7 +331,8 @@ public final class MainActivity extends Activity {
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
         clearButton.setEnabled(ready && !busy);
-        sendButton.setText(generation == null ? "Send" : "Stop");
+        if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
+        else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
         sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
         composer.setEnabled(ready && !busy);
     }
@@ -370,12 +368,8 @@ public final class MainActivity extends Activity {
     private void applyBubbleTheme(TextView bubble, boolean user) {
         bubble.setTextColor(foregroundColor());
         bubble.setHighlightColor(feedbackColor());
-        GradientDrawable shape = surface(feedbackColor());
-        if (!user) {
-            shape.setStroke(dp(1), getColor(dark
-                    ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
-        }
-        bubble.setBackground(shape);
+        int assistantFill = (foregroundColor() & 0x00ffffff) | (dark ? 0x25000000 : 0x1c000000);
+        bubble.setBackground(surface(user ? feedbackColor() : assistantFill));
         bubble.setPadding(dp(10), dp(7), dp(10), dp(7));
     }
 
@@ -417,7 +411,7 @@ public final class MainActivity extends Activity {
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
         page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, subtitle, status, messageLabel, composer}) {
+        for (TextView text : new TextView[]{title, status, composer}) {
             text.setTextColor(foregroundColor());
         }
         bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
@@ -426,6 +420,7 @@ public final class MainActivity extends Activity {
             TextView bubble = (TextView) transcript.getChildAt(i);
             applyBubbleTheme(bubble, ((LinearLayout.LayoutParams) bubble.getLayoutParams()).gravity == Gravity.END);
         }
+        composer.setHintTextColor(mutedColor());
         composer.setHighlightColor(feedbackColor());
         composer.setBackground(field(true));
         composer.setPadding(dp(10), dp(7), dp(10), dp(7));
@@ -434,7 +429,7 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (Button button : new Button[]{retryButton, clearButton, sendButton}) {
+        for (View button : new View[]{retryButton, clearButton, sendButton}) {
             applyButtonTheme(button, button == sendButton);
         }
 
@@ -481,10 +476,39 @@ public final class MainActivity extends Activity {
         return button;
     }
 
-    private void applyButtonTheme(Button button, boolean primary) {
+    private ImageButton iconButton(boolean primary) {
+        ImageButton button = new ImageButton(this);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(dp(48), dp(48));
+        space.setMargins(dp(4), dp(4), dp(4), dp(4));
+        button.setLayoutParams(space);
+        applyButtonTheme(button, primary);
+        return button;
+    }
+
+    private void setActionIcon(ImageButton button, int resource, String label) {
+        button.setImageResource(resource);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+    }
+
+    private void applyButtonTheme(View button, boolean primary) {
         int[][] states = {{-android.R.attr.state_enabled}, {}};
-        button.setTextColor(new ColorStateList(states,
-                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()}));
+        ColorStateList content = new ColorStateList(states,
+                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()});
+        if (button instanceof Button) ((Button) button).setTextColor(content);
+        if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
+        if (button == clearButton) {
+            StateListDrawable fill = new StateListDrawable();
+            fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
+                    surface(feedbackColor()));
+            fill.addState(new int[]{}, surface(android.graphics.Color.TRANSPARENT));
+            button.setBackgroundTintList(null);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedbackColor()),
+                    fill, surface(android.graphics.Color.WHITE)));
+            button.setPadding(dp(12), 0, dp(12), 0);
+            return;
+        }
         GradientDrawable disabled = surface(backgroundColor());
         disabled.setStroke(dp(1), getColor(dark
                 ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
@@ -510,7 +534,7 @@ public final class MainActivity extends Activity {
         closing.set(true);
         if (generation != null) {
             generation.canceled.set(true);
-            if (generation.nativeReply) model.cancel();
+            model.cancel();
         }
         worker.execute(() -> { if (model != null) model.close(); });
         worker.shutdown();
