@@ -218,6 +218,8 @@ CREAM = "#FAF2E4"
 INK = "#0A0909"
 SHELL = "#000000"
 ACTION_CHARCOAL = "#383532"
+ACTION_DISABLED_CHARCOAL = "#242220"
+ACTION_DISABLED_INK = "#827D73"
 
 
 def theme_colors(mode):
@@ -333,9 +335,7 @@ def action_icon_png(action, color, scale=100, align_corner=False):
         "clear": ((5, 7, 19, 7), (9, 5, 15, 5), (7, 7, 8, 19),
                   (8, 19, 16, 19), (16, 19, 17, 7), (10.5, 10, 11, 16),
                   (13.5, 10, 13, 16)),
-        "new": ((4, 5, 13, 5), (4, 5, 4, 16), (4, 16, 6, 16),
-                (6, 16, 6, 20), (6, 20, 11, 16), (11, 16, 20, 16),
-                (20, 16, 20, 12), (18, 3, 18, 9), (15, 6, 21, 6)),
+        "new": ((12, 5, 12, 19), (5, 12, 19, 12)),
         "stop": ((8, 8, 16, 8), (16, 8, 16, 16), (16, 16, 8, 16),
                  (8, 16, 8, 8)),
     }[action]
@@ -375,9 +375,8 @@ def apply_action_icons(root, tk, page, foreground, scale):
     for action in ACTION_LABELS:
         states = images.setdefault(action, {})
         header_action = action == "clear"
-        disabled_fill = page if header_action else blend(ACTION_CHARCOAL, page, .64)
-        for state, color in (("normal", foreground),
-                             ("disabled", blend(foreground, disabled_fill, DISABLED_LABEL_ALPHA))):
+        disabled_ink = blend(foreground, page, DISABLED_LABEL_ALPHA) if header_action else ACTION_DISABLED_INK
+        for state, color in (("normal", foreground), ("disabled", disabled_ink)):
             data = base64.b64encode(action_icon_png(action, color, scale, align_corner=False)).decode("ascii")
             if state in states:
                 states[state].configure(data=data)
@@ -448,7 +447,7 @@ def action_button(root, parent, ttk, tk, action, command):
 def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH,
                     borderless=False, primary_fill=None, height=BUTTON_HEIGHT):
     fill = (primary_fill or foreground) if primary else page
-    disabled_fill = blend(primary_fill, page, .64) if primary_fill else page
+    disabled_fill = ACTION_DISABLED_CHARCOAL if primary_fill == ACTION_CHARCOAL else page
     stroke = None if primary or borderless else foreground
     disabled_ink = blend(foreground, page, DISABLED_OUTLINE_ALPHA)
     active = blend(foreground if primary_fill or not primary else page,
@@ -930,6 +929,7 @@ def launch(tk, ttk, installed=False):
         status.set("Replying offline…")
         configure_action_button(root, send_button, "stop", stop_reply)
         send_button.state(["!disabled"])
+        send_button.configure(cursor="hand2")
 
         def tick():
             nonlocal pending_after, piece
@@ -945,8 +945,9 @@ def launch(tk, ttk, installed=False):
         tick()
 
     def available(enabled):
-        send_button.state(["!disabled" if enabled else "disabled"])
-        new_button.state(["!disabled" if enabled else "disabled"])
+        for button in (send_button, new_button):
+            button.state(["!disabled" if enabled else "disabled"])
+            button.configure(cursor="hand2" if enabled else "arrow")
 
     def send(*_):
         if pending_after is not None or send_button.instate(["disabled"]):

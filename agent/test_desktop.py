@@ -341,14 +341,17 @@ class DesktopTests(unittest.TestCase):
             action = desktop.button_surfaces(page, text, True, width=desktop.ACTION_SIZE,
                                              borderless=True, primary_fill=desktop.ACTION_CHARCOAL)
             _, _, disabled = pixels(action["disabled"])
-            self.assertEqual(disabled(18, 0), disabled(18, 24))
+            disabled_gray = (*desktop.rgb(desktop.ACTION_DISABLED_CHARCOAL), 255)
+            self.assertEqual(disabled(18, 0), disabled_gray)
+            self.assertEqual(disabled(18, 24), disabled_gray)
+            self.assertLess(sum(desktop.rgb(desktop.ACTION_DISABLED_INK)), sum(desktop.rgb(desktop.CREAM)))
             self.assertNotEqual(action["focus"], action["normal"])
 
     def test_action_icons_have_transparent_dpi_scaled_surfaces(self):
         import zlib
         icons = [desktop.action_icon_png(action, desktop.INK, 150)
-                 for action in ("send", "clear", "stop")]
-        self.assertEqual(len(set(icons)), 3)
+                 for action in ("send", "clear", "new", "stop")]
+        self.assertEqual(len(set(icons)), 4)
         for icon in icons:
             self.assertEqual(struct.unpack(">II", icon[16:24]), (36, 36))
             size = struct.unpack(">I", icon[33:37])[0]
