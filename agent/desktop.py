@@ -23,6 +23,9 @@ MAX_REPLY_TOKENS = 224
 REPLY_INTERVAL_MS = 30
 REPLY_STEP = 4
 READY = "Ready."
+SUMMONING = "Summoning…"
+THINKING = "Thinking…"
+TYPING = "Typing…"
 NEW_CHAT = object()
 NO_CHAT_HISTORY = "This app does not reopen old chats."
 NO_SAVED_NOTES = "Frankesso doesn’t save separate notes. It can use what you share in this chat."
@@ -203,10 +206,9 @@ class Worker:
     def bundled_model(self, project):
         model = project / "models" / model_setup.MODEL.filename
         agent.Controller._check_components(model)
-        self.outbox.put(("status", "Verifying the bundled model…"))
+        self.outbox.put(("status", SUMMONING))
         if not model_setup.verify(model, self.stop, model_setup.MODEL):
             raise RuntimeError("The bundled model is missing or damaged. Reinstall Frankesso from the complete Windows package.")
-        self.outbox.put(("status", "Starting the local model…"))
         return model
 
     def close(self):
@@ -892,7 +894,7 @@ def launch(tk, ttk, installed=False):
     frame.columnconfigure(0, weight=1)
 
     logo = tk.PhotoImage(file=str(theme_brand_asset("dark"))).subsample(3, 3)
-    status = tk.StringVar(value="Starting the local model…")
+    status = tk.StringVar(value=SUMMONING)
     header, _, _, _ = chat_header(frame, ttk, logo, status)
     header.grid(row=0, column=0, pady=(0, CHAT_ACTION_INSET), sticky="ew")
 
@@ -947,7 +949,7 @@ def launch(tk, ttk, installed=False):
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
         bubble = output.append("Frankesso", "")
-        status.set("Replying offline…")
+        status.set(TYPING)
         configure_action_button(root, send_button, "stop", stop_reply)
         send_button.state(["!disabled"])
         send_button.configure(cursor="hand2")
@@ -983,7 +985,7 @@ def launch(tk, ttk, installed=False):
             return "break"
         append("You", text)
         entry.delete("1.0", "end")
-        status.set("Starting a local reply…")
+        status.set(THINKING)
         available(False)
         worker.inbox.put(text)
         return "break"

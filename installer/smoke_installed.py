@@ -234,8 +234,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
     try:
         # No user input, previous model, environment path, or model import.
         events = [worker.outbox.get(timeout=60), worker.outbox.get(timeout=60)]
-        assert events == [("status", "Verifying the bundled model…"),
-                          ("status", "Starting the local model…")], events
+        assert events == [("status", "Summoning…")], events
         kind, message = worker.outbox.get(timeout=265)
         if kind != "ready":
             if worker.server and worker.server.startup_log:
