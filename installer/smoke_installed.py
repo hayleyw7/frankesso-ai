@@ -23,30 +23,48 @@ try:
     assert icon.get(42, 86) == (182, 65, 71)
     root.iconbitmap(default=str(app / "assets/frankesso.ico"))
     desktop.apply_chat_theme(root, ttk, tk=tk)
-    assert root.cget("background").upper() == "#FAF2E4"
+    assert root.cget("background").upper() == "#000000"
     style = ttk.Style(root)
-    assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#0A0909"
-    assert style.lookup("Frankesso.Primary.TButton", "foreground").upper() == "#FAF2E4"
+    assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#FAF2E4"
+    assert style.lookup("Frankesso.Primary.TButton", "foreground").upper() == "#000000"
     panel = desktop.chat_panel(root, ttk)
     transcript = tk.Text(panel, **desktop.chat_text_colors())
     transcript.insert("1.0", "Synthetic seed notes")
     desktop.apply_chat_theme(root, ttk, "dark", tk)
     transcript.configure(**desktop.chat_text_colors("dark"))
-    assert root.cget("background").upper() == "#0A0909"
+    assert root.cget("background").upper() == "#000000"
     assert style.lookup("Frankesso.Primary.TButton", "background").upper() == "#FAF2E4"
     assert transcript.get("1.0", "end-1c") == "Synthetic seed notes"
     assert style.layout("Frankesso.Chat.TFrame")[0][0] == "Frankesso.RoundedChat"
     assert style.layout("Frankesso.Composer.TFrame")[0][0] == "Frankesso.RoundedComposer"
     # Exercise the actual native ttk controls with the rounded shared surfaces.
-    radio = ttk.Button(root, text="New chat", style="Frankesso.Secondary.TButton")
+    radio = ttk.Button(root, text="Secondary control", style="Frankesso.Secondary.TButton")
     radio.state(["disabled"])
     radio.pack()
-    action = ttk.Button(root, text="Send", style="Frankesso.Primary.TButton")
+    activations = []
+    action = desktop.action_button(root, root, ttk, tk, "send", lambda: activations.append("send"))
     action.pack()
+    clear = desktop.action_button(root, root, ttk, tk, "clear", lambda: activations.append("clear"))
+    clear.pack()
+    for control, label in ((action, "Send"), (clear, "Delete chat")):
+        assert str(control.cget("text")) == label
+        assert str(control.cget("compound")) == "image"
+        assert control.cget("image")
+    action.invoke()
+    clear.state(["disabled"])
+    clear.invoke()
+    desktop.configure_action_button(root, action, "stop", lambda: activations.append("stop"))
+    assert str(action.cget("text")) == "Stop"
+    action.invoke()
+    assert activations == ["send", "stop"]
     root.update()
     assert radio.winfo_reqheight() >= round(root.winfo_fpixels("1i") * 48 / 96)
     assert radio.winfo_reqheight() == action.winfo_reqheight()
-    assert str(style.layout(desktop.PRIMARY_BUTTON_STYLE)[0][0]) == "Frankesso.RoundedPrimary"
+    header_action_height = round(root.winfo_fpixels("1i") * desktop.HEADER_ACTION_SIZE / 96)
+    assert clear.winfo_reqheight() == header_action_height
+    assert clear.winfo_reqwidth() == header_action_height == action.winfo_reqheight()
+    assert action.winfo_reqwidth() < radio.winfo_reqwidth()
+    assert str(style.layout(desktop.ACTION_PRIMARY_STYLE)[0][0]) == "Frankesso.RoundedActionPrimary"
     # Capture only this synthetic application window; never the runner desktop.
     for widget in root.winfo_children():
         widget.destroy()
@@ -54,55 +72,128 @@ try:
     root.geometry("450x540+40+40")
     fixture = ttk.Frame(root, style="Frankesso.TFrame", padding=16)
     fixture.pack(fill="both", expand=True)
-    logos = {mode: tk.PhotoImage(file=str(desktop.theme_brand_asset(mode))).subsample(4, 4)
-             for mode in ("light", "dark")}
-    assert all(photo.transparency_get(0, 0) for photo in logos.values())
-    header_art = ttk.Label(fixture, style="Frankesso.TLabel", image=logos["light"])
-    header_art.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
-    for row, (label, disabled) in enumerate((("Ready", False), ("Starting model", True)), 1):
-        ttk.Label(fixture, text=label, style="Frankesso.TLabel").grid(row=row, column=0, padx=(0, 12), sticky="w")
-        for col, (label, role) in enumerate((("New chat", "Secondary"), ("Send", "Primary")), 1):
-            button = ttk.Button(fixture, text=label, style=f"Frankesso.{role}.TButton")
-            button.grid(row=row, column=col, padx=(0, 8), pady=4)
-            if disabled:
-                button.state(["disabled"])
-    sample_text = []
-    for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
-        panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
-        panel.grid(row=row, column=0, columnspan=3, sticky="ew", pady=6)
-        panel.columnconfigure(0, weight=1)
-        field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
-        field.grid(row=0, column=0, sticky="ew")
-        if row == 4:
-            prompt = "What grows in a shady garden?"
-            response = "A fern is a great place to start."
-            desktop.transcript_insert(field, prompt + "\n", "chat_user")
-            desktop.transcript_insert(field, "\n")
-            desktop.transcript_insert(field, response + "\n", "chat_assistant")
-            assert field.get("1.0", "end-1c") == f"{prompt}\n\n{response}\n"
-            assert "chat_user" in field.tag_names("1.0")
-            assert "chat_assistant" in field.tag_names("3.0")
-        else:
-            field.insert("1.0", label)
-        sample_text.append(field)
+    status = tk.StringVar(value="Ready.")
+    header, brand, title, ready_label = desktop.chat_header(fixture, ttk, None, status)
+    header.grid(row=0, column=0, sticky="ew", pady=(0, desktop.CHAT_ACTION_INSET))
+    top_actions = []
+    fixture.columnconfigure(0, weight=1)
+    fixture.rowconfigure(4, weight=1)
+    chat_panel = desktop.chat_panel(fixture, ttk)
+    chat_panel.grid(row=4, column=0, sticky="nsew")
+    chat_panel.columnconfigure(0, weight=1)
+    chat_panel.rowconfigure(0, weight=1)
+    transcript = desktop.BubbleTranscript(tk, ttk, chat_panel, "light")
+    prompt = "Hi"
+    response = "A fern is a great place to start."
+    long_prompt = "Describe the layout of a small shady garden. " * 9
+    user_bubble = transcript.append("You", prompt)
+    assistant_bubble = transcript.append("Frankesso", "A fern")
+    transcript.extend(assistant_bubble, " is a great place to start.")
+    long_bubble = transcript.append("You", long_prompt)
+
+    composer_row = ttk.Frame(fixture, style="Frankesso.TFrame")
+    composer_row.grid(row=5, column=0, sticky="ew", pady=(desktop.CHAT_ACTION_INSET, 0))
+    composer_row.columnconfigure(0, weight=1)
+    composer_panel = desktop.chat_panel(composer_row, ttk, input_field=True)
+    composer_panel.grid(row=0, column=0, sticky="nsew")
+    composer_panel.columnconfigure(0, weight=1)
+    composer_field = tk.Text(composer_panel, height=3, width=20, font=transcript.font, **desktop.chat_text_colors())
+    desktop.bind_chat_zoom(root, transcript)
+    composer_field.grid(row=0, column=0, sticky="ew")
+    message_hint = desktop.attach_message_hint(tk, composer_field, "light")
+    send_beside_input = desktop.composer_send_button(
+        root, composer_row, composer_panel, ttk, tk, lambda: None,
+    )
+    top_new = desktop.header_new_button(root, header, ttk, tk, send_beside_input,
+                                       lambda: top_actions.append("new"))
+    desktop.match_header_logo(root, tk, brand, send_beside_input)
     root.deiconify()
     root.lift()
+    root.update()
+    assert user_bubble.field.get("1.0", "end-1c") == prompt
+    assert assistant_bubble.field.get("1.0", "end-1c") == response
+    assert long_bubble.field.get("1.0", "end-1c") == long_prompt
+    assert user_bubble.canvas.winfo_width() < transcript.viewport.winfo_width() // 3
+    assert user_bubble.canvas.winfo_rootx() + user_bubble.canvas.winfo_width() == (
+        transcript.stack.winfo_rootx() + transcript.stack.winfo_width())
+    bubble_right = user_bubble.canvas.winfo_rootx() + user_bubble.canvas.winfo_width()
+    bar_right = transcript.scrollbar.winfo_rootx() + transcript.scrollbar.winfo_width()
+    assert transcript.scrollbar.winfo_rootx() - bubble_right >= transcript.scrollbar_gap
+    assert chat_panel.winfo_rootx() + chat_panel.winfo_width() - bar_right == desktop.TRANSCRIPT_INSET[2]
+    bar_top = transcript.scrollbar.winfo_rooty()
+    bar_bottom = bar_top + transcript.scrollbar.winfo_height()
+    assert bar_top - chat_panel.winfo_rooty() == desktop.SCROLLBAR_END_INSET
+    assert chat_panel.winfo_rooty() + chat_panel.winfo_height() - bar_bottom == desktop.SCROLLBAR_END_INSET
+    assert transcript.viewport.winfo_rooty() > bar_top
+    bar = transcript.scrollbar
+    middle = bar.winfo_width() // 2
+    elements = {bar.identify(middle, y) for y in range(bar.winfo_height())}
+    assert any(element.endswith(".thumb") for element in elements)
+    assert not any("arrow" in element or "grip" in element for element in elements)
+    pixel_width = round(root.winfo_fpixels("1i") * desktop.SCROLLBAR_WIDTH / 96)
+    assert abs(bar.winfo_width() - pixel_width) <= 1
+    assert assistant_bubble.canvas.winfo_rootx() == transcript.stack.winfo_rootx()
+    assert long_bubble.canvas.winfo_width() <= int(transcript.viewport.winfo_width() * .72)
+    assert long_bubble.canvas.winfo_height() > user_bubble.canvas.winfo_height()
+    assert long_bubble.field.yview()[1] >= .999
+    assistant_bubble.field.tag_add("sel", "1.0", "end-1c")
+    assert assistant_bubble.field.get("sel.first", "sel.last") == response
+    assistant_bubble.field.tag_remove("sel", "1.0", "end")
+    assert composer_field.get("1.0", "end-1c") == ""
+    assert message_hint.winfo_ismapped()
+    composer_field.insert("1.0", "A copied first line\nand a second line.")
+    root.update()
+    assert not message_hint.winfo_ismapped()
+    assert composer_field.get("1.0", "end-1c").endswith("and a second line.")
+    composer_field.delete("1.0", "end")
+    root.update()
+    assert message_hint.winfo_ismapped()
+    assert composer_field.get("1.0", "end-1c") == ""
+    assert composer_field.winfo_rootx() + composer_field.winfo_width() <= send_beside_input.winfo_rootx()
+    assert composer_panel.winfo_rooty() == send_beside_input.winfo_rooty()
+    assert composer_panel.winfo_height() == send_beside_input.winfo_height()
+    assert ready_label.winfo_rootx() == title.winfo_rootx()
+    assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
+    assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_new.winfo_rootx()
+    assert str(top_new.cget("text")) == "New chat"
+    assert brand.logo_image.transparency_get(0, 0)
+    assert top_new.winfo_width() == send_beside_input.winfo_width()
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
+    assert top_new.winfo_width() == top_new.winfo_height()
+    assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
+    top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
+    bottom_gap = send_beside_input.winfo_rooty() - (chat_panel.winfo_rooty() + chat_panel.winfo_height())
+    assert top_gap == bottom_gap == desktop.CHAT_ACTION_INSET
+    assert top_new.winfo_rootx() + top_new.winfo_width() == header.winfo_rootx() + header.winfo_width()
+    assert top_new.winfo_rooty() + top_new.winfo_height() == header.winfo_rooty() + header.winfo_height()
+    assert top_new.winfo_rooty() < composer_panel.winfo_rooty()
+    assert root._frankesso_action_icons["new"]["normal"].width() < top_new.winfo_width()
+    top_new.invoke()
+    assert top_actions == ["new"]
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
     evidence.mkdir(exist_ok=True)
     for mode in ("light", "dark"):
         desktop.apply_chat_theme(root, ttk, mode, tk)
-        header_art.configure(image=logos[mode])
-        for field in sample_text:
-            field.configure(**desktop.chat_text_colors(mode))
+        assert root.cget("background").upper() == "#000000"
+        assert style.lookup("Frankesso.TLabel", "foreground").upper() == "#FAF2E4"
+        colors = root._frankesso_scrollbar_images
+        page, ink = desktop.theme_colors(mode)
+        for name, color in (("trough", page), ("thumb", ink)):
+            raster = colors[name]
+            assert raster.get(raster.width() // 2, raster.height() // 2) == desktop.rgb(color)
+        assert style.lookup(desktop.ACTION_PRIMARY_STYLE, "background").upper() == "#383532"
+        assert style.lookup(desktop.ACTION_PRIMARY_STYLE, "foreground").upper() == "#FAF2E4"
+        transcript.set_theme(mode)
+        composer_field.configure(**desktop.chat_text_colors(mode))
+        desktop.style_message_hint(message_hint, mode)
         root.update()
-        transcript = sample_text[0]
-        desktop.configure_transcript_tags(transcript, mode, transcript.winfo_width())
-        assert transcript.tag_cget("chat_user", "justify") == "right"
-        assert transcript.tag_cget("chat_assistant", "justify") == "left"
-        user_fill = transcript.tag_cget("chat_user", "background")
-        assistant_fill = transcript.tag_cget("chat_assistant", "background")
-        assert user_fill == assistant_fill and user_fill != transcript.cget("background")
-        root.update()
+        assert message_hint.winfo_ismapped()
+        assert message_hint.cget("background") == composer_field.cget("background")
+        assert message_hint.cget("foreground") != composer_field.cget("foreground")
+        user_fill = user_bubble.field.cget("background")
+        assistant_fill = assistant_bubble.field.cget("background")
+        assert len({user_fill, assistant_fill, transcript.viewport.cget("background")}) == 3
+        assert assistant_bubble.field.get("1.0", "end-1c") == response
         try:
             powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
             subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-File",
@@ -111,6 +202,31 @@ try:
                            check=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Optional window capture skipped for {mode}: {error}", file=sys.stderr)
+    assert transcript.font.cget("size") == 12
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
+    assert str(composer_field.cget("font")) == str(long_bubble.field.cget("font")) == str(transcript.font)
+    for chord in ("<Control-Key-plus>", "<Control-Key-equal>", "<Control-Key-minus>", "<Control-Key-0>"):
+        assert root.bind(chord)
+    old_height = long_bubble.canvas.winfo_height()
+    transcript.change_font_size(3)
+    root.update()
+    assert transcript.font.cget("size") == 15
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
+    assert top_new.winfo_width() == top_new.winfo_height()
+    assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
+    top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
+    bottom_gap = send_beside_input.winfo_rooty() - (chat_panel.winfo_rooty() + chat_panel.winfo_height())
+    assert top_gap == bottom_gap == desktop.CHAT_ACTION_INSET
+    assert long_bubble.canvas.winfo_height() > old_height
+    transcript.change_font_size(-1)
+    assert transcript.font.cget("size") == 14
+    transcript.change_font_size()
+    root.update()
+    assert transcript.font.cget("size") == 12
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
+    transcript.clear()
+    root.update()
+    assert not transcript.bubbles and not transcript.stack.winfo_children()
     root.withdraw()
 finally:
     root.destroy()
@@ -119,9 +235,8 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
     worker = desktop.Worker(installed=True, animate_replies=True)
     try:
         # No user input, previous model, environment path, or model import.
-        events = [worker.outbox.get(timeout=60), worker.outbox.get(timeout=60)]
-        assert events == [("status", "Verifying the bundled model…"),
-                          ("status", "Starting the local model…")], events
+        startup = worker.outbox.get(timeout=60)
+        assert startup == ("status", "Summoning…"), startup
         kind, message = worker.outbox.get(timeout=265)
         if kind != "ready":
             if worker.server and worker.server.startup_log:
@@ -142,13 +257,13 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert reply.strip() and reply != "No response from the local model."
         assert worker.server.process.poll() is None
 
-        def ask(text, progressive=False, keep=True):
+        def ask(text, progressive=False):
             worker.inbox.put(text)
             event, message = worker.outbox.get(timeout=20)
             assert event == ("progressive_reply" if progressive else "reply"), message
             if progressive:
                 assert "".join(desktop.reveal_chunks(message)) == message
-                worker.inbox.put(keep)
+                worker.inbox.put(True)
                 assert worker.outbox.get(timeout=20)[0] == "ready"
             return message
 
@@ -160,35 +275,29 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert ask("Where are you from?") == "The side of the mirror that stays warm."
         assert ask("Favorite time of day?") == "Night."
         assert ask("What exact time is your favorite?") == "Midnight."
-        assert ask(" TEST ", progressive=True, keep=False) == "Signal received from the other side. Something knocked back. ☕"
+        assert ask(" TEST ", progressive=True) == "Signal received from the other side. Something knocked back. ☕"
         note_text = "Label the clay fern pots with teal ink."
-        note_id = ask("Remember this: " + note_text).split()[-1]
-        assert note_text in ask("/memories")
-        chat_id = ask("/chats").split()[0]
-        worker.inbox.put(None)
-        assert worker.outbox.get(timeout=20)[0] == "ready"
-        transcript = ask("/open " + chat_id)
-        assert "Name one common plant." in transcript
-        assert "Signal received" not in transcript
-        assert note_id in ask("/memories")
-        # A fresh object reads persisted chat data without the active UX state.
-        saved = desktop.Chat(state=chat_state.ChatState(
-            chat_state.state_root(), desktop.agent.Controller._check_components))
-        assert "Name one common plant." in saved.ask("/open " + chat_id)
-        worker.inbox.put(None)
-        assert worker.outbox.get(timeout=20)[0] == "ready"
+        assert ask("Remember this: " + note_text) == desktop.NO_SAVED_NOTES
+        assert ask("/memories") == desktop.NO_SAVED_NOTES
+        from chat_state import state_root
+        stored_state = desktop.DesktopChatState(state_root(), desktop.agent.Controller._check_components)
+        assert any("favourite colour" in row["content"] for row in stored_state.messages)
+        assert all(note_text not in row["content"] for row in stored_state.messages)
+
+        def chat_action(request, expected):
+            worker.inbox.put(request)
+            event, payload = worker.outbox.get(timeout=20)
+            assert event == expected, (event, payload)
+            return payload
+
+        assert ask("/chats") == desktop.NO_CHAT_HISTORY
+        assert ask("/open " + "f" * 32) == desktop.NO_CHAT_HISTORY
+        assert ask("/delete " + "f" * 32) == desktop.NO_CHAT_HISTORY
+        chat_action(desktop.NEW_CHAT, "new_chat")
         ask("test", progressive=True)
-        other_id = next(line.split()[0] for line in ask("/chats").splitlines()
-                        if not line.startswith(chat_id))
-        assert "Name one common plant." in ask("/open " + chat_id)
-        worker.inbox.put(desktop.CLEAR_CHAT)
-        assert worker.outbox.get(timeout=20)[0] == "cleared"
-        assert chat_id not in ask("/chats")
-        assert other_id in ask("/chats")
-        assert note_id in ask("/memories")
-        assert ask("Forget " + note_id) == "Note removed. Saved chats are unchanged."
-        assert ask("/memories") == "No saved notes."
-        assert saved.ask("/delete " + other_id) == "Chat deleted."
+        chat_action(desktop.NEW_CHAT, "new_chat")
+        assert not desktop.DesktopChatState(state_root(), desktop.agent.Controller._check_components).messages
+        assert ask("/memories") == desktop.NO_SAVED_NOTES
     finally:
         worker.close()
         worker.thread.join(30)

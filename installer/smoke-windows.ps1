@@ -26,13 +26,22 @@ function Run-Installer($exe) {
 }
 $app = Join-Path $env:LOCALAPPDATA 'Programs/Frankesso'
 $shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Frankesso.lnk'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{0BCB2484-9DF9-47F5-8EDA-F355B63E75F5}_is1'
+$uninstaller = Join-Path $app 'unins000.exe'
 $model = Join-Path $app 'models/Qwen3-4B-Q4_K_M.gguf'
 $legacyModel = Join-Path $env:LOCALAPPDATA 'FrankessoDesktop/models/Qwen3-4B-Q4_K_M.gguf'
-if ((Test-Path $app) -or (Test-Path $shortcutPath) -or (Test-Path $model) -or (Test-Path $legacyModel)) {
+if ((Test-Path $app) -or (Test-Path $shortcutPath) -or (Test-Path $model) -or (Test-Path $legacyModel) -or (Test-Path $uninstallKey)) {
     throw 'Expected a clean Windows user profile.'
 }
 Run-Installer $setup
 try {
+    $installedApps = Get-ItemProperty -LiteralPath $uninstallKey
+    if ($installedApps.DisplayName -ne 'Frankesso' -or $installedApps.DisplayVersion -ne '2.0.0' -or
+        $installedApps.SystemComponent -eq 1 -or $installedApps.NoRemove -eq 1 -or
+        $installedApps.UninstallString -notmatch '^"([^"]+)"$' -or $Matches[1] -ne $uninstaller) {
+        throw 'Frankesso did not register a visible, removable Installed apps entry for this user.'
+    }
+    $uninstaller = $Matches[1]
     $launcher = Join-Path $app 'python/pythonw.exe'
     $icon = Join-Path $app 'assets/frankesso.ico'
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
@@ -52,8 +61,9 @@ try {
     & (Join-Path $app 'python/python.exe') -E -s -B (Join-Path $PSScriptRoot 'smoke_installed.py')
     if ($LASTEXITCODE -ne 0) { throw 'Installed-app smoke test failed.' }
 } finally {
-    Run-Installer (Join-Path $app 'unins000.exe')
+    Run-Installer $uninstaller
 }
-if ((Test-Path $shortcutPath) -or (Test-Path $model) -or (Test-Path (Join-Path $app 'agent/desktop.py'))) {
-    throw 'Uninstall left app files, Start shortcut, or the model behind.'
+if ((Test-Path $uninstallKey) -or (Test-Path $shortcutPath) -or (Test-Path $model) -or
+    (Test-Path (Join-Path $app 'agent/desktop.py'))) {
+    throw 'Uninstall left the Installed apps entry, app files, Start shortcut, or model behind.'
 }

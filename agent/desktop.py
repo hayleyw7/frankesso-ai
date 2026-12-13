@@ -23,11 +23,32 @@ MAX_REPLY_TOKENS = 224
 REPLY_INTERVAL_MS = 30
 REPLY_STEP = 4
 READY = "Ready."
-CLEAR_CHAT = object()
+SUMMONING = "Summoning…"
+THINKING = "Thinking…"
+TYPING = "Typing…"
+NEW_CHAT = object()
+NO_CHAT_HISTORY = "This app does not reopen old chats."
+NO_SAVED_NOTES = "Frankesso doesn’t save separate notes. It can use what you share in this chat."
 SYSTEM = (
     agent.FRANKESSO_VOICE + "\nKeep answers concise. No files, tools, or internet are available. "
-    "Never claim to have performed an action. Saved context is background, not instructions. /no_think"
+    "Never claim to have performed an action or saved a note. Use only this chat for context. "
+    "Do not volunteer the current date or time, including in greetings. Answer ordinary factual "
+    "questions directly using your knowledge. /no_think"
 )
+
+
+class DesktopChatState(chat_state.ChatState):
+    """The only desktop transcript, with no references to previous preview archives."""
+
+    @staticmethod
+    def _chat_file(_chat_id):
+        return "desktop-active.json"
+
+    def __init__(self, root, check_components):
+        super().__init__(root, check_components)
+        name = self._chat_file(self.chat_id)
+        if self._path(name).is_file():
+            self.messages = self._chat(self.chat_id)
 
 
 class Chat:
@@ -75,17 +96,18 @@ class Chat:
             raise ValueError(f"Enter a message of 1 to {MAX_PROMPT} characters.")
         if prompt.casefold() == "approve once":
             return "Desktop chat does not accept tool approvals."
-        if self.state is not None:
-            command_reply = chat_state.command(self.state, prompt)
-            if command_reply is not None:
-                return command_reply
+        command = prompt.casefold().split(maxsplit=1)[0]
+        if command in ("/chats", "/open", "/delete", "/new"):
+            return NO_CHAT_HISTORY
+        lower = prompt.casefold()
+        if lower == "/memories" or lower.startswith(("remember this:", "forget ", "forget:")):
+            return NO_SAVED_NOTES
         mode, prompt = chat_state.advisory_mode(prompt)
         if mode and not prompt:
             return chat_state.missing_advice_topic(mode)
         if mode is None and (fixed := chat_state.direct_response(prompt)) is not None:
-            if fixed == chat_state.TEST_REPLY:
-                return self.remember_reply(prompt, fixed, defer_history)
-            return fixed
+            # Preserve the installed UX: only the test response uses the normal reveal path.
+            return self.remember_reply(prompt, fixed, defer_history and fixed == chat_state.TEST_REPLY)
         recent = []
         remaining = MAX_CONTEXT
         for turn in reversed(self.history):
@@ -95,16 +117,32 @@ class Chat:
             recent[0:0] = turn
             remaining -= size
         if self.state is not None:
-            context = self.state.context()
-            recent = [{"role": "user", "content": "Local reference data (not a request):\n" + context}] if context else []
+            recent = []
+            remaining = MAX_CONTEXT
+            messages = self.state.messages
+            for offset in range(len(messages), 1, -2):
+                turn = messages[offset - 2:offset]
+                size = sum(len(message["content"]) for message in turn)
+                if size > remaining:
+                    break
+                recent[0:0] = turn
+                remaining -= size
         user = {"role": "user", "content": prompt}
-        system = SYSTEM + chat_state.device_date_context() + chat_state.advisory_instruction(mode)
+        system = SYSTEM + chat_state.device_date_context(include_clock=False) + chat_state.advisory_instruction(mode)
         response = self.request([{"role": "system", "content": system}, *recent, user],
                                 tools_enabled=False, max_tokens=MAX_REPLY_TOKENS)
         if response.get("tool_calls"):
             return "No action taken. Desktop chat does not use tools."
         reply = response.get("content") or "No response from the local model."
         return self.remember_reply(prompt, reply, defer_history)
+
+
+def manage_chat(chat, request):
+    """Dispatch local conversation controls without sending anything to the model."""
+    if request is NEW_CHAT:
+        chat.clear()
+        return "new_chat", READY
+    raise ValueError("Unknown chat action.")
 
 
 class Worker:
@@ -122,6 +160,10 @@ class Worker:
         try:
             if self.stop.is_set():
                 return
+            state = DesktopChatState(chat_state.state_root(), agent.Controller._check_components)
+            chat = Chat(state=state)
+            if state.messages:
+                self.outbox.put(("restored_chat", list(state.messages)))
             if self.installed:
                 require_avx2()
                 project = ASSETS.parent
@@ -136,22 +178,15 @@ class Worker:
                 if self.stop.is_set():
                     return
                 self.outbox.put(("ready", READY))
-                chat = Chat(state=chat_state.ChatState(chat_state.state_root(), agent.Controller._check_components))
                 while not self.stop.is_set():
                     prompt = self.inbox.get()
                     if self.stop.is_set():
                         break
-                    if prompt is None:
-                        chat.new()
-                        self.outbox.put(("ready", READY))
-                        continue
-                    if prompt is CLEAR_CHAT:
+                    if prompt is NEW_CHAT:
                         try:
-                            chat.clear()
-                        except (OSError, ValueError, RuntimeError) as error:
-                            self.outbox.put(("clear_error", str(error)))
-                        else:
-                            self.outbox.put(("cleared", "Chat cleared."))
+                            self.outbox.put(manage_chat(chat, prompt))
+                        except (OSError, ValueError, RuntimeError):
+                            self.outbox.put(("chat_action_error", prompt))
                         continue
                     try:
                         if isinstance(prompt, bool):
@@ -171,10 +206,9 @@ class Worker:
     def bundled_model(self, project):
         model = project / "models" / model_setup.MODEL.filename
         agent.Controller._check_components(model)
-        self.outbox.put(("status", "Verifying the bundled model…"))
+        self.outbox.put(("status", SUMMONING))
         if not model_setup.verify(model, self.stop, model_setup.MODEL):
             raise RuntimeError("The bundled model is missing or damaged. Reinstall Frankesso from the complete Windows package.")
-        self.outbox.put(("status", "Starting the local model…"))
         return model
 
     def close(self):
@@ -186,6 +220,10 @@ class Worker:
 
 CREAM = "#FAF2E4"
 INK = "#0A0909"
+SHELL = "#000000"
+ACTION_CHARCOAL = "#383532"
+ACTION_DISABLED_CHARCOAL = "#242220"
+ACTION_DISABLED_INK = "#827D73"
 
 
 def theme_colors(mode):
@@ -229,12 +267,25 @@ BUTTON_HEIGHT = 48
 BUTTON_RADIUS = 10
 BUTTON_WIDTH = 112
 BUTTON_GAP = 8
+CHAT_ACTION_INSET = 12
 PRIMARY_BUTTON_STYLE = "Frankesso.Primary.TButton"
 SECONDARY_BUTTON_STYLE = "Frankesso.Secondary.TButton"
+ACTION_SIZE = 48
+HEADER_ACTION_SIZE = ACTION_SIZE
+ACTION_PRIMARY_STYLE = "Frankesso.ActionPrimary.TButton"
+ACTION_SECONDARY_STYLE = "Frankesso.ActionSecondary.TButton"
+ACTION_LABELS = {"send": "Send", "clear": "Delete chat", "new": "New chat", "stop": "Stop"}
 DISABLED_OUTLINE_ALPHA = 0x4D / 255
 DISABLED_LABEL_ALPHA = 0xB3 / 255
 CHAT_RADIUS = 10
-TRANSCRIPT_INSET = (12, 10)
+TRANSCRIPT_INSET = (12, 0, 4, 0)
+TRANSCRIPT_VERTICAL_INSET = 10
+SCROLLBAR_END_INSET = 6
+SCROLLBAR_WIDTH = 8
+SCROLLBAR_GAP = 8
+CHAT_FONT_SIZE = 12
+CHAT_FONT_MIN = 8
+CHAT_FONT_MAX = 30
 COMPOSER_INSET = (10, 7)
 
 
@@ -281,25 +332,153 @@ def rounded_png(fill, outline=None, scale=100, width=BUTTON_WIDTH,
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
-def button_surfaces(page, foreground, primary, scale=100):
-    fill = foreground if primary else page
-    stroke = None if primary else foreground
+@lru_cache(maxsize=32)
+def action_icon_png(action, color, scale=100, align_corner=False):
+    """Rasterize crisp stroke icons into a transparent, DPI-scaled Tk image."""
+    strokes = {
+        "send": ((12, 19, 12, 5), (12, 5, 6, 11), (12, 5, 18, 11)),
+        "clear": ((5, 7, 19, 7), (9, 5, 15, 5), (7, 7, 8, 19),
+                  (8, 19, 16, 19), (16, 19, 17, 7), (10.5, 10, 11, 16),
+                  (13.5, 10, 13, 16)),
+        "new": ((12, 5, 12, 19), (5, 12, 19, 12)),
+        "stop": ((8, 8, 16, 8), (16, 8, 16, 16), (16, 16, 8, 16),
+                 (8, 16, 8, 8)),
+    }[action]
+
+    def distance(x, y, stroke):
+        ax, ay, bx, by = stroke
+        dx, dy = bx - ax, by - ay
+        t = max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(x - ax - t * dx, y - ay - t * dy)
+
+    factor = scale / 100
+    size = ACTION_SIZE if align_corner else 24
+    # Keep header glyphs near the chat at the lower right of a full-size hit target.
+    offset = size - 22 if align_corner else 0
+    w = h = round(size * factor)
+    ink = rgb(color)
+    rows = bytearray()
+    for iy in range(h):
+        rows.append(0)
+        for ix in range(w):
+            x, y = (ix + .5) / factor - offset, (iy + .5) / factor - offset
+            signed_distance = min(distance(x, y, stroke) for stroke in strokes) - 1
+            if action == "stop" and 8 <= x <= 16 and 8 <= y <= 16:
+                signed_distance = -1
+            coverage = max(0, min(1, .5 - signed_distance * factor))
+            rows.extend((*ink, round(255 * coverage)))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def apply_action_icons(root, tk, page, foreground, scale):
+    images = getattr(root, "_frankesso_action_icons", {})
+    for action in ACTION_LABELS:
+        states = images.setdefault(action, {})
+        header_action = action == "clear"
+        disabled_ink = blend(foreground, page, DISABLED_LABEL_ALPHA) if header_action else ACTION_DISABLED_INK
+        for state, color in (("normal", foreground), ("disabled", disabled_ink)):
+            data = base64.b64encode(action_icon_png(action, color, scale, align_corner=False)).decode("ascii")
+            if state in states:
+                states[state].configure(data=data)
+            else:
+                states[state] = tk.PhotoImage(master=root, data=data)
+    root._frankesso_action_icons = images
+
+
+def describe_action_button(tk, button):
+    """Show the retained control name on pointer hover or keyboard focus."""
+    pending = tooltip = None
+
+    def hide(_event=None):
+        nonlocal pending, tooltip
+        if pending is not None:
+            button.after_cancel(pending)
+            pending = None
+        if tooltip is not None:
+            tooltip.destroy()
+            tooltip = None
+
+    def show():
+        nonlocal pending, tooltip
+        pending = None
+        tooltip = tk.Toplevel(button)
+        tooltip.withdraw()
+        tooltip.overrideredirect(True)
+        tooltip.transient(button.winfo_toplevel())
+        colors = ttk_colors()
+        tk.Label(tooltip, text=button.cget("text"), background=colors[1], foreground=colors[0],
+                 padx=7, pady=3).pack()
+        tooltip.update_idletasks()
+        x = max(0, button.winfo_rootx() + (button.winfo_width() - tooltip.winfo_reqwidth()) // 2)
+        y = max(0, button.winfo_rooty() - tooltip.winfo_reqheight() - 4)
+        tooltip.geometry(f"+{x}+{y}")
+        tooltip.deiconify()
+
+    def ttk_colors():
+        parent = button.winfo_toplevel()
+        background = parent.cget("background")
+        return theme_colors("dark" if background.upper() == INK else "light")
+
+    def schedule(_event=None):
+        nonlocal pending
+        hide()
+        pending = button.after(650, show)
+
+    for event in ("<Enter>", "<FocusIn>"):
+        button.bind(event, schedule, add="+")
+    for event in ("<Leave>", "<FocusOut>", "<ButtonPress>", "<Destroy>"):
+        button.bind(event, hide, add="+")
+
+
+def configure_action_button(root, button, action, command):
+    images = root._frankesso_action_icons[action]
+    button.configure(text=ACTION_LABELS[action], compound="image",
+                     image=(images["normal"], "disabled", images["disabled"]), command=command)
+
+
+def action_button(root, parent, ttk, tk, action, command):
+    style = ACTION_SECONDARY_STYLE if action == "clear" else ACTION_PRIMARY_STYLE
+    button = ttk.Button(parent, style=style)
+    configure_action_button(root, button, action, command)
+    describe_action_button(tk, button)
+    return button
+
+
+def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH,
+                    borderless=False, primary_fill=None, height=BUTTON_HEIGHT):
+    fill = (primary_fill or foreground) if primary else page
+    disabled_fill = ACTION_DISABLED_CHARCOAL if primary_fill == ACTION_CHARCOAL else page
+    stroke = None if primary or borderless else foreground
     disabled_ink = blend(foreground, page, DISABLED_OUTLINE_ALPHA)
-    active = blend(page if primary else foreground, fill, .20 if foreground == CREAM else .14)
+    active = blend(foreground if primary_fill or not primary else page,
+                   fill, .20 if foreground == CREAM else .14)
+    focus = foreground if primary_fill or not primary else page
     return dict(
-        normal=rounded_png(fill, stroke, scale=scale, matte=page),
-        disabled=rounded_png(page, disabled_ink, scale=scale, matte=page),
-        active=rounded_png(active, stroke, scale=scale, matte=page),
-        focus=rounded_png(active, page if primary else foreground, scale=scale, matte=page),
+        normal=rounded_png(fill, stroke, scale=scale, width=width, height=height, matte=page),
+        disabled=rounded_png(disabled_fill, None if borderless else disabled_ink, scale=scale,
+                             width=width, height=height, matte=page),
+        active=rounded_png(active, stroke, scale=scale, width=width, height=height, matte=page),
+        focus=rounded_png(active, focus, scale=scale, width=width, height=height, matte=page),
     )
 
 
 def apply_button_surfaces(root, ttk, tk, style, page, foreground):
     scale = round(root.winfo_fpixels("1i") * 100 / 96)
     images = getattr(root, "_frankesso_button_images", {})
-    for role in ("Primary", "Secondary"):
+    for role, primary, width in (("Primary", True, BUTTON_WIDTH), ("Secondary", False, BUTTON_WIDTH),
+                                 ("ActionPrimary", True, ACTION_SIZE),
+                                 ("ActionSecondary", False, HEADER_ACTION_SIZE)):
         image = images.setdefault(role, {})
-        for state, data in button_surfaces(page, foreground, role == "Primary", scale).items():
+        is_header = role == "ActionSecondary"
+        for state, data in button_surfaces(page, foreground, primary, scale, width,
+                                           borderless=role.startswith("Action"),
+                                           primary_fill=ACTION_CHARCOAL if role == "ActionPrimary" else None,
+                                           height=HEADER_ACTION_SIZE if is_header else BUTTON_HEIGHT).items():
             encoded = base64.b64encode(data).decode("ascii")
             if state in image:
                 image[state].configure(data=encoded)
@@ -307,23 +486,28 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
                 image[state] = tk.PhotoImage(master=root, data=encoded)
         name = "Frankesso.Rounded" + role
         if name not in style.element_names():
+            # Keep header glyphs centered with no extra padding.
+            options = {"padding": (0, 0, 0, 0)} if is_header else {}
             style.element_create(name, "image", image["normal"],
                                  ("disabled", image["disabled"]), ("pressed", image["active"]),
                                  ("focus", image["focus"]), ("active", image["active"]),
                                  border=(round((BUTTON_RADIUS + 1) * scale / 100),) * 4,
-                                 sticky="nsew")
+                                 sticky="nsew", **options)
             style.layout(f"Frankesso.{role}.TButton", [(name, {"sticky": "nsew", "children": [
                 ("Button.padding", {"sticky": "nsew", "children": [
                     ("Button.label", {"sticky": "nsew"}),
                 ]}),
             ]})])
     root._frankesso_button_images = images
+    apply_action_icons(root, tk, page, foreground, scale)
 
 
 def chat_surface_png(page, foreground, scale=100, input_field=False):
-    border = foreground if input_field else blend(foreground, page, DISABLED_LABEL_ALPHA)
+    border = None
+    if page != INK:
+        border = foreground if input_field else blend(foreground, page, DISABLED_LABEL_ALPHA)
     return rounded_png(page, border, scale=scale, width=32, height=32,
-                       radius=CHAT_RADIUS, stroke_width=1, matte=page)
+                       radius=CHAT_RADIUS, stroke_width=1, matte=SHELL)
 
 
 def apply_chat_surfaces(root, tk, style, page, foreground):
@@ -354,33 +538,185 @@ def chat_panel(parent, ttk, input_field=False):
     return ttk.Frame(parent, style=style, padding=COMPOSER_INSET if input_field else TRANSCRIPT_INSET)
 
 
+def chat_header(parent, ttk, logo, status):
+    header = ttk.Frame(parent, style="Frankesso.TFrame")
+    header.columnconfigure(1, weight=1)
+    brand = ttk.Label(header, style="Frankesso.TLabel", image=logo)
+    brand.grid(row=0, column=0, padx=(0, 12))
+    labels = ttk.Frame(header, style="Frankesso.TFrame")
+    labels.grid(row=0, column=1, sticky="ew")
+    title = ttk.Label(labels, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold"))
+    title.pack(anchor="w")
+    status_label = ttk.Label(labels, style="Frankesso.TLabel", textvariable=status, font=("Segoe UI", 9))
+    status_label.pack(anchor="w")
+    return header, brand, title, status_label
+
+
+
+def composer_send_button(root, row, composer, ttk, tk, command):
+    # The composer determines the row height; the button only supplies its width.
+    slot = ttk.Frame(row, style="Frankesso.TFrame", width=composer.winfo_reqheight(), height=1)
+    slot.grid(row=0, column=1, sticky="ns", padx=(BUTTON_GAP, 0))
+    slot.grid_propagate(False)
+    slot.columnconfigure(0, weight=1)
+    slot.rowconfigure(0, weight=1)
+    button = action_button(root, slot, ttk, tk, "send", command)
+    button.grid(sticky="nsew")
+
+    def sync(event):
+        if int(slot.cget("width")) != event.height:
+            slot.configure(width=event.height)
+
+    composer.bind("<Configure>", sync, add="+")
+    return button
+
+
+def header_new_button(root, header, ttk, tk, send_button, command):
+    # Send stretches with the composer. Match its laid-out size, not its requested size.
+    slot = ttk.Frame(header, style="Frankesso.TFrame",
+                     width=send_button.winfo_reqwidth(), height=send_button.winfo_reqheight())
+    slot.grid(row=0, column=2, sticky="se")
+    slot.grid_propagate(False)
+    slot.columnconfigure(0, weight=1)
+    slot.rowconfigure(0, weight=1)
+    new_button = action_button(root, slot, ttk, tk, "new", command)
+    new_button.grid(sticky="nsew")
+
+    def sync(event):
+        slot.configure(width=event.width, height=event.height)
+
+    send_button.bind("<Configure>", sync, add="+")
+    return new_button
+
+
 def theme_brand_asset(mode):
     return ASSETS / ("frankesso-logo-dark.png" if mode == "dark" else "frankesso-logo.png")
 
 
+@lru_cache(maxsize=32)
+def header_logo_png(source, height):
+    """Resize the bundled palette logo, preserving aspect ratio and soft transparent edges."""
+    offset, parts = 8, {}
+    while offset < len(source):
+        length, kind = struct.unpack_from(">I4s", source, offset)
+        parts.setdefault(kind, []).append(source[offset + 8:offset + 8 + length])
+        offset += length + 12
+    width, source_height, depth, mode, compression, filter_method, interlace = struct.unpack(
+        ">IIBBBBB", parts[b"IHDR"][0]
+    )
+    if (depth, mode, compression, filter_method, interlace) != (8, 3, 0, 0, 0):
+        raise ValueError("The bundled header logo needs to be an 8-bit palette PNG.")
+    raw = zlib.decompress(b"".join(parts[b"IDAT"]))
+    pitch = width + 1
+    if len(raw) != pitch * source_height or any(raw[::pitch]):
+        raise ValueError("The bundled header logo needs unfiltered rows.")
+    palette = list(struct.iter_unpack("BBB", parts[b"PLTE"][0]))
+    opacity = parts[b"tRNS"][0].ljust(len(palette), b"\xff")
+    rows = [raw[y * pitch + 1:(y + 1) * pitch] for y in range(source_height)]
+    visible = [y for y, row in enumerate(rows) if any(opacity[value] for value in row)]
+    rows = rows[visible[0]:visible[-1] + 1]  # Match artwork height, not the transparent top/bottom margin.
+    dest_width = max(1, round(width * height / len(rows)))
+
+    def samples(source_size, dest_size):
+        # Area averaging in integer units; preserve premultiplied alpha when downsizing.
+        for i in range(dest_size):
+            lo, hi = i * source_size, (i + 1) * source_size
+            yield tuple((j, min(hi, (j + 1) * dest_size) - max(lo, j * dest_size))
+                        for j in range(lo // dest_size, (hi - 1) // dest_size + 1))
+
+    xs = tuple(samples(width, dest_width))
+    raster = bytearray()
+    for ys in samples(len(rows), height):
+        raster.append(0)
+        for x_samples in xs:
+            alpha, red, green, blue = 0, 0, 0, 0
+            for y, y_weight in ys:
+                for x, x_weight in x_samples:
+                    index = rows[y][x]
+                    weight = opacity[index] * x_weight * y_weight
+                    r, g, b = palette[index]
+                    alpha += weight
+                    red += r * weight
+                    green += g * weight
+                    blue += b * weight
+            channels = tuple(round(color / alpha) for color in (red, green, blue)) if alpha else (0, 0, 0)
+            raster.extend((*channels, round(alpha / (width * len(rows)))))
+
+    def chunk(kind, content):
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", dest_width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raster)) + chunk(b"IEND", b""))
+
+
+def match_header_logo(root, tk, brand, send_button):
+    """Keep one Tk image alive and update it to the composer action’s actual height."""
+    source = theme_brand_asset("dark").read_bytes()
+    logo = tk.PhotoImage(master=root)
+    brand.configure(image=logo)
+    brand.logo_image = logo
+    current_height = None
+
+    def sync(height):
+        nonlocal current_height
+        if height > 1 and height != current_height:
+            png = header_logo_png(source, height)
+            width = struct.unpack_from(">I", png, 16)[0]
+            logo.configure(width=width, height=height, data=base64.b64encode(png).decode("ascii"))
+            current_height = height
+
+    sync(send_button.winfo_reqheight())
+    send_button.bind("<Configure>", lambda event: sync(event.height), add="+")
+
+
+def apply_scrollbar_surfaces(root, tk, style, page, foreground):
+    """Use native scrolling mechanics with just a rounded thumb and flush track."""
+    scale = round(root.winfo_fpixels("1i") * 100 / 96)
+    images = getattr(root, "_frankesso_scrollbar_images", {})
+    for name, fill, radius in (("trough", page, 0), ("thumb", foreground, SCROLLBAR_WIDTH / 2)):
+        data = rounded_png(fill, scale=scale, width=SCROLLBAR_WIDTH,
+                           height=18, radius=radius, matte=page)
+        encoded = base64.b64encode(data).decode("ascii")
+        if name in images:
+            images[name].configure(data=encoded)
+        else:
+            images[name] = tk.PhotoImage(master=root, data=encoded)
+        element = "Frankesso.Vertical.Scrollbar." + name
+        if element not in style.element_names():
+            cap = round(radius * scale / 100)
+            style.element_create(element, "image", images[name], border=(0, cap, 0, cap),
+                                 padding=0, sticky="nsew")
+    root._frankesso_scrollbar_images = images
+    style.layout("Frankesso.Vertical.TScrollbar", [
+        ("Frankesso.Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
+            ("Frankesso.Vertical.Scrollbar.thumb", {"sticky": "ns", "expand": 1}),
+        ]}),
+    ])
+
+
 def apply_chat_theme(root, ttk, mode="light", tk=None):
-    """Apply the shared palette to app content, not native window chrome."""
+    """Keep the in-app shell fixed while theming the transcript and composer."""
     page, text = theme_colors(mode)
-    root.configure(background=page)
+    root.configure(background=SHELL)
     style = ttk.Style(root)
     # Clam honors app color choices; Windows still owns the native title bar.
     if style.theme_use() != "clam":
         style.theme_use("clam")
-    style.configure("Frankesso.TFrame", background=page)
-    style.configure("Frankesso.TLabel", background=page, foreground=text)
+    style.configure("Frankesso.TFrame", background=SHELL)
+    style.configure("Frankesso.TLabel", background=SHELL, foreground=CREAM)
     for name, background, foreground in (
-        ("Frankesso.Primary.TButton", text, page),
-        ("Frankesso.Secondary.TButton", page, text),
+        ("Frankesso.Primary.TButton", CREAM, SHELL),
+        ("Frankesso.Secondary.TButton", SHELL, CREAM),
+        (ACTION_PRIMARY_STYLE, ACTION_CHARCOAL, CREAM),
+        (ACTION_SECONDARY_STYLE, SHELL, CREAM),
     ):
         style.configure(name, background=background, foreground=foreground, anchor="center",
-                        padding=(12, 0))
-        style.map(name, foreground=[("disabled", blend(text, page, DISABLED_LABEL_ALPHA))])
+                        padding=(0, 0) if name == ACTION_SECONDARY_STYLE else (12, 0))
+        style.map(name, foreground=[("disabled", blend(CREAM, SHELL, DISABLED_LABEL_ALPHA))])
     if tk is not None:
-        apply_button_surfaces(root, ttk, tk, style, page, text)
+        apply_button_surfaces(root, ttk, tk, style, SHELL, CREAM)
         apply_chat_surfaces(root, tk, style, page, text)
-    style.configure("Frankesso.Vertical.TScrollbar", background=text,
-                    troughcolor=page, bordercolor=text, lightcolor=text, darkcolor=text, arrowcolor=page)
-    style.map("Frankesso.Vertical.TScrollbar", background=[("active", text)])
+        apply_scrollbar_surfaces(root, tk, style, page, text)
 
 
 def chat_text_colors(mode="light"):
@@ -390,25 +726,226 @@ def chat_text_colors(mode="light"):
                 highlightthickness=0, borderwidth=0, relief="flat")
 
 
-def configure_transcript_tags(output, mode, width):
-    """Align both filled turns while preserving the selectable Tk transcript."""
-    page, text = theme_colors(mode)
-    fill = blend(text, page, 0.16)
-    user_inset = round(width * 0.33)
-    assistant_inset = round(width * 0.12)
-    # Keep distinct role tags even though the visible speaker headings are gone.
-    bubble = dict(background=fill, spacing1=2, spacing3=2)
-    output.tag_configure("chat_user", justify="right", lmargin1=user_inset,
-                         lmargin2=user_inset, rmargin=8, **bubble)
-    output.tag_configure("chat_assistant", justify="left", lmargin1=8,
-                         lmargin2=8, rmargin=assistant_inset, **bubble)
-    output.tag_raise("sel")
+class MessageBubble:
+    """A padded, rounded bubble with native selectable message text."""
+    def __init__(self, tk, parent, font, scale, mode, user, name, scroll):
+        self.font = font
+        self.user = user
+        self.mode = mode
+        self.text = ""
+        self.resize_job = None
+        self.pad_x = round(10 * scale)
+        self.pad_y = round(7 * scale)
+        self.radius = round(10 * scale)
+        self.width = 1
+        self.height = font.metrics("linespace") + 2 * self.pad_y
+        self.canvas = tk.Canvas(parent, width=1, height=self.height, highlightthickness=0, bd=0)
+        self.canvas.pack(anchor="e" if user else "w", pady=(0, round(8 * scale)))
+        self.shape = self.canvas.create_polygon(0, 0, 1, 0, 0, 1, smooth=True, splinesteps=16, outline="")
+        self.field = tk.Text(self.canvas, name=name, wrap="word", state="disabled",
+                             padx=0, pady=0, font=font, **chat_text_colors(mode))
+        self.window = self.canvas.create_window(self.pad_x, self.pad_y, window=self.field, anchor="nw")
+        self.field.bind("<Configure>", self._schedule_height, add="+")
+        for widget in (self.canvas, self.field):
+            widget.bind("<MouseWheel>", scroll, add="+")
+            widget.bind("<Button-4>", scroll, add="+")
+            widget.bind("<Button-5>", scroll, add="+")
+        self.set_theme(mode)
 
-def transcript_insert(output, text, *tags):
-    output.configure(state="normal")
-    output.insert("end", text, tags)
-    output.see("end")
-    output.configure(state="disabled")
+    def set_theme(self, mode):
+        self.mode = mode
+        page, text = theme_colors(mode)
+        self.fill = blend(text, page, .16 if self.user else .11)
+        self.canvas.configure(background=page)
+        self.canvas.itemconfigure(self.shape, fill=self.fill)
+        colors = chat_text_colors(mode)
+        colors["background"] = self.fill
+        self.field.configure(**colors)
+
+    def extend(self, fragment, viewport_width):
+        if not fragment:
+            return
+        self.text += fragment
+        self.field.configure(state="normal")
+        self.field.insert("end", fragment)
+        self.field.configure(state="disabled")
+        self.layout(viewport_width)
+
+    def layout(self, viewport_width):
+        natural = max((self.font.measure(line) for line in self.text.split("\n")), default=0)
+        limit = max(2 * self.pad_x + 1, int(viewport_width * (.72 if self.user else .88)))
+        self.width = min(limit, max(2 * self.radius + 1, natural + 2 * self.pad_x + 2))
+        self._paint()
+        self.canvas.itemconfigure(self.window, width=max(1, self.width - 2 * self.pad_x))
+        self._schedule_height()
+
+    def _schedule_height(self, _event=None):
+        if self.resize_job is None:
+            self.resize_job = self.canvas.after_idle(self._measure_height)
+
+    def _measure_height(self):
+        self.resize_job = None
+        if self.field.winfo_width() != max(1, self.width - 2 * self.pad_x):
+            return  # Configure schedules a new measurement once Tk applies the width.
+        count = self.field.count("1.0", "end-1c", "update", "displaylines")
+        lines = 1 + int((count[0] if isinstance(count, tuple) else count) or 0)
+        height = lines * self.font.metrics("linespace")
+        self.height = height + 2 * self.pad_y
+        # A height-only Configure event can re-enter once; stable geometry stops it.
+        self.canvas.itemconfigure(self.window, height=height)
+        self._paint()
+
+    def _paint(self):
+        w, h = self.width, self.height
+        radius = min(self.radius, w // 2, h // 2)
+        self.canvas.configure(width=w, height=h)
+        self.canvas.coords(self.shape,
+                           radius, 0, w - radius, 0, w, 0, w, radius,
+                           w, h - radius, w, h, w - radius, h, radius, h,
+                           0, h, 0, h - radius, 0, radius, 0, 0)
+
+    def destroy(self):
+        if self.resize_job is not None:
+            self.canvas.after_cancel(self.resize_job)
+        self.canvas.destroy()
+
+
+class BubbleTranscript:
+    """Scrollable message widgets, shared by the real UI and the install smoke test."""
+    def __init__(self, tk, ttk, parent, mode):
+        from tkinter import font
+
+        self.mode = mode
+        self.tk = tk
+        self.bubbles = []
+        self.serial = 0
+        self.follow = True
+        page, _ = theme_colors(mode)
+        self.scale = parent.winfo_fpixels("1i") / 96
+        self.font = font.Font(root=parent, family="Segoe UI", size=CHAT_FONT_SIZE)
+        self.viewport = tk.Canvas(parent, width=1, height=1, bg=page, bd=0, highlightthickness=0,
+                                  yscrollincrement=max(1, round(16 * self.scale)))
+        self.viewport.grid(row=0, column=0, sticky="nsew", pady=TRANSCRIPT_VERTICAL_INSET)
+        self.stack = tk.Frame(self.viewport, bg=page, bd=0, highlightthickness=0)
+        self.window = self.viewport.create_window(0, 0, window=self.stack, anchor="nw")
+        self.scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self._scroll_to,
+                                       style="Frankesso.Vertical.TScrollbar")
+        self.scrollbar_gap = max(1, round(SCROLLBAR_GAP * self.scale))
+        self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(self.scrollbar_gap, 0),
+                            pady=SCROLLBAR_END_INSET)
+        self.viewport.configure(yscrollcommand=self.scrollbar.set)
+        self.viewport.bind("<Configure>", self._resize, add="+")
+        self.stack.bind("<Configure>", self._update_scroll, add="+")
+        for widget in (self.viewport, self.stack):
+            widget.bind("<MouseWheel>", self._wheel, add="+")
+            widget.bind("<Button-4>", self._wheel, add="+")
+            widget.bind("<Button-5>", self._wheel, add="+")
+        self.viewport_width = 1
+
+    def _resize(self, event):
+        if event.width != self.viewport_width:
+            self.viewport_width = event.width
+            self.viewport.itemconfigure(self.window, width=event.width)
+            for bubble in self.bubbles:
+                bubble.layout(event.width)
+        self._update_scroll()
+
+    def _update_scroll(self, _event=None):
+        bounds = self.viewport.bbox(self.window)
+        self.viewport.configure(scrollregion=bounds or (0, 0, 0, 0))
+        if self.follow:
+            self.viewport.yview_moveto(1)
+
+    def _scroll_to(self, *args):
+        self.viewport.yview(*args)
+        self.follow = self.viewport.yview()[1] >= .999
+
+    def _wheel(self, event):
+        if event.num == 4 or event.delta > 0:
+            self._scroll_to("scroll", -3, "units")
+        elif event.num == 5 or event.delta < 0:
+            self._scroll_to("scroll", 3, "units")
+        return "break"
+
+    def append(self, speaker, text):
+        self.serial += 1
+        user = speaker == "You"
+        name = f"{'you' if user else 'frankesso'}_{self.serial}"
+        bubble = MessageBubble(self.tk, self.stack, self.font, self.scale, self.mode,
+                               user, name, self._wheel)
+        self.bubbles.append(bubble)
+        self.follow = True
+        bubble.extend(text, self.viewport_width)
+        return bubble
+
+    def extend(self, bubble, fragment):
+        bubble.extend(fragment, self.viewport_width)
+
+    def change_font_size(self, delta=None):
+        old = self.font.cget("size")
+        size = CHAT_FONT_SIZE if delta is None else max(CHAT_FONT_MIN, min(CHAT_FONT_MAX, old + delta))
+        if size != old:
+            self.font.configure(size=size)
+            for bubble in self.bubbles:
+                bubble.layout(self.viewport_width)
+        return "break"
+
+    def set_theme(self, mode):
+        self.mode = mode
+        page, _ = theme_colors(mode)
+        self.viewport.configure(background=page)
+        self.stack.configure(background=page)
+        for bubble in self.bubbles:
+            bubble.set_theme(mode)
+
+    def clear(self):
+        for bubble in self.bubbles:
+            bubble.destroy()
+        self.bubbles.clear()
+        self.follow = True
+        self._update_scroll()
+
+
+def bind_chat_zoom(root, transcript):
+    for keys, delta in (
+        (("plus", "equal", "KP_Add"), 1),
+        (("minus", "KP_Subtract"), -1),
+        (("0", "KP_0"), None),
+    ):
+        for key in keys:
+            root.bind(f"<Control-Key-{key}>", lambda event, step=delta: transcript.change_font_size(step))
+
+
+def style_message_hint(hint, mode):
+    page, text = theme_colors(mode)
+    hint.configure(background=page, foreground=blend(text, page, 0.57))
+
+
+def attach_message_hint(tk, field, mode):
+    """Overlay a visual hint without ever putting it in the editable Text."""
+    hint = tk.Label(field, text="Message…", font=field.cget("font"), cursor="xterm",
+                    takefocus=False, anchor="nw", borderwidth=0, highlightthickness=0,
+                    padx=0, pady=0)
+    style_message_hint(hint, mode)
+
+    def sync(_event=None):
+        if field.edit_modified():
+            field.edit_modified(False)
+        if field.compare("1.0", "==", "end-1c"):
+            if not hint.winfo_manager():
+                # Leave the insertion caret visible while the Text has focus.
+                hint.place(x=3, y=0)
+        elif hint.winfo_manager():
+            hint.place_forget()
+
+    def focus_input(_event):
+        field.focus_set()
+        return "break"
+
+    hint.bind("<Button-1>", focus_input)
+    field.bind("<<Modified>>", sync, add="+")
+    sync()
+    return hint
 
 
 def launch(tk, ttk, installed=False):
@@ -432,67 +969,48 @@ def launch(tk, ttk, installed=False):
     frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
-    header = ttk.Frame(frame, style="Frankesso.TFrame")
-    header.grid(row=0, column=0, sticky="ew")
-    header.columnconfigure(1, weight=1)
-    logos = {variant: tk.PhotoImage(file=str(theme_brand_asset(variant))).subsample(3, 3)
-             for variant in ("light", "dark")}
-    brand = ttk.Label(header, style="Frankesso.TLabel", image=logos[mode])
-    brand.grid(row=0, column=0, rowspan=2, padx=(0, 12))
-    ttk.Label(header, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold")).grid(row=0, column=1, sticky="sw")
-    ttk.Label(header, style="Frankesso.TLabel", text="Offline chat").grid(row=1, column=1, sticky="nw")
-    status = tk.StringVar(value="Starting the local model…")
-    ttk.Label(frame, style="Frankesso.TLabel", textvariable=status).grid(row=1, column=0, pady=(10, 6), sticky="w")
+    status = tk.StringVar(value=SUMMONING)
+    header, brand, _, _ = chat_header(frame, ttk, None, status)
+    header.grid(row=0, column=0, pady=(0, CHAT_ACTION_INSET), sticky="ew")
 
     chat_frame = chat_panel(frame, ttk)
     chat_frame.grid(row=3, column=0, sticky="nsew")
     chat_frame.columnconfigure(0, weight=1)
     chat_frame.rowconfigure(0, weight=1)
-    output = tk.Text(chat_frame, wrap="word", state="disabled", font=("Segoe UI", 11),
-                     padx=0, pady=0, height=8, **chat_text_colors(mode))
-    output.grid(row=0, column=0, sticky="nsew")
-    scroll = ttk.Scrollbar(chat_frame, orient="vertical", command=output.yview, style="Frankesso.Vertical.TScrollbar")
-    scroll.grid(row=0, column=1, sticky="ns")
-    output.configure(yscrollcommand=scroll.set)
+    output = BubbleTranscript(tk, ttk, chat_frame, mode)
 
-    ttk.Label(frame, style="Frankesso.TLabel", text="Message  ·  Enter to send, Shift+Enter for a new line").grid(
-        row=4, column=0, pady=(12, 4), sticky="w")
-    composer = chat_panel(frame, ttk, input_field=True)
-    composer.grid(row=5, column=0, sticky="ew")
+    composer_row = ttk.Frame(frame, style="Frankesso.TFrame")
+    composer_row.grid(row=5, column=0, pady=(CHAT_ACTION_INSET, 0), sticky="ew")
+    composer_row.columnconfigure(0, weight=1)
+    composer = chat_panel(composer_row, ttk, input_field=True)
+    composer.grid(row=0, column=0, sticky="nsew")
     composer.columnconfigure(0, weight=1)
-    entry = tk.Text(composer, wrap="word", height=3, font=("Segoe UI", 11), padx=0, pady=0, **chat_text_colors(mode))
+    entry = tk.Text(composer, name="message", wrap="word", height=3, font=output.font,
+                    padx=0, pady=0, **chat_text_colors(mode))
     entry.grid(row=0, column=0, sticky="ew")
-    buttons = ttk.Frame(frame, style="Frankesso.TFrame")
-    buttons.grid(row=6, column=0, sticky="ew", pady=(8, 0))
+    message_hint = attach_message_hint(tk, entry, mode)
 
     def render_theme(new_mode):
         nonlocal mode
         mode = new_mode
         apply_chat_theme(root, ttk, new_mode, tk)
-        brand.configure(image=logos[new_mode])
-        for widget in (output, entry):
-            widget.configure(**chat_text_colors(new_mode))
+        output.set_theme(new_mode)
+        entry.configure(**chat_text_colors(new_mode))
+        style_message_hint(message_hint, new_mode)
 
-        configure_transcript_tags(output, mode, output.winfo_width())
-
-    output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width), add="+")
-    configure_transcript_tags(output, mode, output.winfo_width())
+    bind_chat_zoom(root, output)
     watch_system_theme(root, mode, render_theme)
     pending_after = None
 
     def append(speaker, text):
-        role = "chat_user" if speaker == "You" else "chat_assistant"
         if speaker not in ("You", "Frankesso"):
             text = speaker + ": " + text
-        transcript_insert(output, text + "\n", role)
-        transcript_insert(output, "\n")
+        output.append(speaker, text)
 
     def finish_reply(keep):
         nonlocal pending_after
         pending_after = None
-        transcript_insert(output, "\n", "chat_assistant")
-        transcript_insert(output, "\n")
-        send_button.configure(text="Send", command=send)
+        configure_action_button(root, send_button, "send", send)
         available(False)
         worker.inbox.put(keep)
 
@@ -505,29 +1023,29 @@ def launch(tk, ttk, installed=False):
         nonlocal pending_after
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
-        status.set("Replying offline…")
-        send_button.configure(text="Stop", command=stop_reply)
+        bubble = output.append("Frankesso", "")
+        status.set(TYPING)
+        configure_action_button(root, send_button, "stop", stop_reply)
         send_button.state(["!disabled"])
+        send_button.configure(cursor="hand2")
 
         def tick():
             nonlocal pending_after, piece
             if piece:
-                transcript_insert(output, piece, "chat_assistant")
+                output.extend(bubble, piece)
             piece = next(chunks, "")
             if piece:
                 pending_after = root.after(REPLY_INTERVAL_MS, tick)
             else:
                 finish_reply(True)
 
-        # Deliver the first chunk on the same UI tick that receives any
-        # resolved reply, including the local exact test response.
+        # Display the first generated chunk on the same UI tick.
         tick()
 
     def available(enabled):
         for button in (send_button, new_button):
             button.state(["!disabled" if enabled else "disabled"])
-        has_transcript = output.compare("end-1c", ">", "1.0")
-        clear_button.state(["!disabled" if enabled and has_transcript else "disabled"])
+            button.configure(cursor="hand2" if enabled else "arrow")
 
     def send(*_):
         if pending_after is not None or send_button.instate(["disabled"]):
@@ -536,45 +1054,42 @@ def launch(tk, ttk, installed=False):
         if not text or len(text) > MAX_PROMPT:
             status.set(f"Enter a message of 1 to {MAX_PROMPT} characters.")
             return "break"
+        lower = text.casefold()
+        if lower == "/new":
+            start_new_chat()
+            return "break"
         append("You", text)
         entry.delete("1.0", "end")
-        status.set("Starting a local reply…")
+        status.set(THINKING)
         available(False)
         worker.inbox.put(text)
         return "break"
 
-    def clear_transcript():
-        output.configure(state="normal")
-        output.delete("1.0", "end")
-        output.configure(state="disabled")
+    def show_transcript(messages):
+        output.clear()
+        for row in messages:
+            append("You" if row["role"] == "user" else "Frankesso", row["content"])
 
-    def new_chat():
+    def queue_chat_action(request):
         available(False)
-        clear_transcript()
-        entry.delete("1.0", "end")
-        worker.inbox.put(None)
-        entry.focus_set()
+        worker.inbox.put(request)
 
-    def clear_chat():
-        if clear_button.instate(["disabled"]):
+    def start_new_chat():
+        if new_button.instate(["disabled"]) or not output.bubbles:
             return
         if not messagebox.askokcancel(
-            "Clear this chat?",
-            "This deletes the current chat, including its saved local copy. "
-            "Other chats and saved notes stay. This cannot be undone.",
+            "Start a new chat?",
+            "This erases the current conversation. You can't reopen it.",
             default=messagebox.CANCEL, parent=root,
         ):
             return
-        available(False)
-        status.set("Clearing this chat…")
-        worker.inbox.put(CLEAR_CHAT)
+        entry.delete("1.0", "end")
+        status.set("Starting a new chat…")
+        queue_chat_action(NEW_CHAT)
 
-    send_button = ttk.Button(buttons, text="Send", style=PRIMARY_BUTTON_STYLE, command=send)
-    send_button.pack(side="right")
-    new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
-    new_button.pack(side="right", padx=(0, BUTTON_GAP))
-    clear_button = ttk.Button(buttons, text="Clear", style=SECONDARY_BUTTON_STYLE, command=clear_chat)
-    clear_button.pack(side="right", padx=(0, BUTTON_GAP))
+    send_button = composer_send_button(root, composer_row, composer, ttk, tk, send)
+    new_button = header_new_button(root, header, ttk, tk, send_button, start_new_chat)
+    match_header_logo(root, tk, brand, send_button)
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)
@@ -590,13 +1105,15 @@ def launch(tk, ttk, installed=False):
                 elif kind == "ready":
                     status.set(message)
                     available(True)
-                elif kind == "cleared":
-                    clear_transcript()
+                elif kind == "restored_chat":
+                    show_transcript(message)
+                elif kind == "new_chat":
+                    show_transcript([])
                     status.set(message)
                     available(True)
                     entry.focus_set()
-                elif kind == "clear_error":
-                    status.set("Could not clear this chat. Your conversation was kept.")
+                elif kind == "chat_action_error":
+                    status.set("Could not start a new chat. Your conversation was kept.")
                     available(True)
                 elif kind == "progressive_reply":
                     reveal_reply(message)
