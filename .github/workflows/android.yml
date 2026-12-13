@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ env.APK_SOURCE_SHA }}
@@ -39,7 +39,9 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.11.1/bin" >> "$GITHUB_PATH"
       - name: Run host checks
-        run: bash android/tests/run-host-checks.sh
+        run: |
+          python3 android/tests/check-backup-policy.py
+          bash android/tests/run-host-checks.sh
       - name: Build APK and verify manifest
         run: |
           gradle --no-daemon -p android :app:assembleDebug :app:lintDebug
@@ -55,7 +57,7 @@ jobs:
           fi
           unzip -l "$apk" 'lib/arm64-v8a/libfrankesso.so' | grep -F 'lib/arm64-v8a/libfrankesso.so'
           mv "$apk" "$RUNNER_TEMP/Frankesso-Android-bundled-${APK_SOURCE_SHA:0:7}-debug.apk"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/Frankesso-Android-bundled-*-debug.apk
           archive: false
@@ -119,7 +121,7 @@ jobs:
           adb exec-out screencap -p > "$RUNNER_TEMP/Frankesso-Android-offline-chat.png"
       - name: Save Android offline-chat screenshot
         if: steps.emulator-preflight.outputs.available == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/Frankesso-Android-offline-chat.png
           archive: false
