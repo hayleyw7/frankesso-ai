@@ -194,10 +194,14 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert reply.strip() and reply != "No response from the local model."
         assert worker.server.process.poll() is None
 
-        def ask(text):
+        def ask(text, progressive=False):
             worker.inbox.put(text)
             event, message = worker.outbox.get(timeout=20)
-            assert event == "reply", message
+            assert event == ("progressive_reply" if progressive else "reply"), message
+            if progressive:
+                assert "".join(desktop.reveal_chunks(message)) == message
+                worker.inbox.put(True)
+                assert worker.outbox.get(timeout=20)[0] == "ready"
             return message
 
         assert ask("What’s your favourite colour?") == "Crimson. It’s the only color that makes it through the portal intact."
@@ -208,7 +212,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert ask("Where are you from?") == "The side of the mirror that stays warm."
         assert ask("Favorite time of day?") == "Night."
         assert ask("What exact time is your favorite?") == "Midnight."
-        assert ask(" TEST ") == "Signal received from the other side. Something knocked back. ☕"
+        assert ask(" TEST ", progressive=True) == "Signal received from the other side. Something knocked back. ☕"
         note_text = "Label the clay fern pots with teal ink."
         note_id = ask("Remember this: " + note_text).split()[-1]
         assert note_text in ask("/memories")
@@ -225,7 +229,7 @@ if os.environ.get("FULL_MODEL_SMOKE") == "1":
         assert "Name one common plant." in saved.ask("/open " + chat_id)
         worker.inbox.put(None)
         assert worker.outbox.get(timeout=20)[0] == "ready"
-        ask("test")
+        ask("test", progressive=True)
         other_id = next(line.split()[0] for line in ask("/chats").splitlines()
                         if not line.startswith(chat_id))
         assert "Name one common plant." in ask("/open " + chat_id)

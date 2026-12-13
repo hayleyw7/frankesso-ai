@@ -226,14 +226,17 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#000000"))
         self.assertEqual(desktop.chat_text_colors("dark")["background"], "#0A0909")
 
-    def test_test_reply_is_immediate_while_generated_replies_can_be_deferred(self):
+    def test_test_and_generated_replies_use_the_same_progressive_history_path(self):
         with TemporaryDirectory() as folder:
             store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
             request = Mock(return_value={"content": "Plant a fern. 🌿"})
             chat = desktop.Chat(request, state=store)
             wanted = "Signal received from the other side. Something knocked back. ☕"
             self.assertEqual(chat.ask("test", defer_history=True), wanted)
-            self.assertIsNone(chat.pending)
+            self.assertEqual(chat.pending, ("test", wanted))
+            self.assertEqual(store.messages, [])
+            self.assertEqual("".join(desktop.reveal_chunks(wanted)), wanted)
+            chat.finish(True)
             self.assertEqual(store.messages[-1]["content"], wanted)
             request.assert_not_called()
 
