@@ -94,7 +94,8 @@ try:
     composer_panel = desktop.chat_panel(fixture, ttk, input_field=True)
     composer_panel.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=6)
     composer_panel.columnconfigure(0, weight=1)
-    composer_field = tk.Text(composer_panel, height=1, width=20, **desktop.chat_text_colors())
+    composer_field = tk.Text(composer_panel, height=1, width=20, font=transcript.font, **desktop.chat_text_colors())
+    desktop.bind_chat_zoom(root, transcript)
     composer_field.grid(row=0, column=0, sticky="ew")
     message_hint = desktop.attach_message_hint(tk, composer_field, "light")
     send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
@@ -169,6 +170,20 @@ try:
                            check=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Optional window capture skipped for {mode}: {error}", file=sys.stderr)
+    assert transcript.font.cget("size") == 12
+    assert str(composer_field.cget("font")) == str(long_bubble.field.cget("font")) == str(transcript.font)
+    for chord in ("<Control-Key-plus>", "<Control-Key-equal>", "<Control-Key-minus>", "<Control-Key-0>"):
+        assert root.bind(chord)
+    old_height = long_bubble.canvas.winfo_height()
+    transcript.change_font_size(3)
+    root.update()
+    assert transcript.font.cget("size") == 15
+    assert long_bubble.canvas.winfo_height() > old_height
+    transcript.change_font_size(-1)
+    assert transcript.font.cget("size") == 14
+    transcript.change_font_size()
+    root.update()
+    assert transcript.font.cget("size") == 12
     transcript.clear()
     root.update()
     assert not transcript.bubbles and not transcript.stack.winfo_children()

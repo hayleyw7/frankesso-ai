@@ -243,6 +243,9 @@ TRANSCRIPT_INSET = (12, 0, 4, 0)
 TRANSCRIPT_VERTICAL_INSET = 10
 SCROLLBAR_END_INSET = 1
 SCROLLBAR_GAP = 8
+CHAT_FONT_SIZE = 12
+CHAT_FONT_MIN = 8
+CHAT_FONT_MAX = 30
 COMPOSER_INSET = (10, 7)
 
 
@@ -635,7 +638,7 @@ class BubbleTranscript:
         self.follow = True
         page, _ = theme_colors(mode)
         self.scale = parent.winfo_fpixels("1i") / 96
-        self.font = font.Font(root=parent, family="Segoe UI", size=11)
+        self.font = font.Font(root=parent, family="Segoe UI", size=CHAT_FONT_SIZE)
         self.viewport = tk.Canvas(parent, width=1, height=1, bg=page, bd=0, highlightthickness=0,
                                   yscrollincrement=max(1, round(16 * self.scale)))
         self.viewport.grid(row=0, column=0, sticky="nsew", pady=TRANSCRIPT_VERTICAL_INSET)
@@ -694,6 +697,15 @@ class BubbleTranscript:
     def extend(self, bubble, fragment):
         bubble.extend(fragment, self.viewport_width)
 
+    def change_font_size(self, delta=None):
+        old = self.font.cget("size")
+        size = CHAT_FONT_SIZE if delta is None else max(CHAT_FONT_MIN, min(CHAT_FONT_MAX, old + delta))
+        if size != old:
+            self.font.configure(size=size)
+            for bubble in self.bubbles:
+                bubble.layout(self.viewport_width)
+        return "break"
+
     def set_theme(self, mode):
         self.mode = mode
         page, _ = theme_colors(mode)
@@ -708,6 +720,16 @@ class BubbleTranscript:
         self.bubbles.clear()
         self.follow = True
         self._update_scroll()
+
+
+def bind_chat_zoom(root, transcript):
+    for keys, delta in (
+        (("plus", "equal", "KP_Add"), 1),
+        (("minus", "KP_Subtract"), -1),
+        (("0", "KP_0"), None),
+    ):
+        for key in keys:
+            root.bind(f"<Control-Key-{key}>", lambda event, step=delta: transcript.change_font_size(step))
 
 
 def style_message_hint(hint, mode):
@@ -780,7 +802,7 @@ def launch(tk, ttk, installed=False):
     composer = chat_panel(composer_row, ttk, input_field=True)
     composer.grid(row=0, column=0, sticky="nsew")
     composer.columnconfigure(0, weight=1)
-    entry = tk.Text(composer, name="message", wrap="word", height=3, font=("Segoe UI", 11),
+    entry = tk.Text(composer, name="message", wrap="word", height=3, font=output.font,
                     padx=0, pady=0, **chat_text_colors(mode))
     entry.grid(row=0, column=0, sticky="ew")
     message_hint = attach_message_hint(tk, entry, mode)
@@ -793,6 +815,7 @@ def launch(tk, ttk, installed=False):
         entry.configure(**chat_text_colors(new_mode))
         style_message_hint(message_hint, new_mode)
 
+    bind_chat_zoom(root, output)
     watch_system_theme(root, mode, render_theme)
     pending_after = None
 

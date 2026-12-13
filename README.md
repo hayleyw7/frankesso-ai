@@ -33,7 +33,7 @@ The launcher starts a separate CPU-only llama.cpp server on `127.0.0.1:18081` an
 
 ## Local chat history & memory
 
-In Windows desktop chat, type into the box marked **Message…**. Press Enter or click the up-arrow Send button, and press Shift+Enter for a new line. Status appears directly under the Frankesso name. The trash-can Clear button on the right of the header asks before deleting the current chat, including its saved copy and active conversation context. It leaves other chats and explicitly saved notes alone.
+In Windows desktop chat, type into the box marked **Message…**. Press Enter or click the up-arrow Send button, and press Shift+Enter for a new line. Chat text starts at 12 pt. Use Ctrl+plus or Ctrl+minus to resize chat and input text, or Ctrl+0 to reset. Status appears directly under the Frankesso name. The trash-can Clear button on the right of the header asks before deleting the current chat, including its saved copy and active conversation context. It leaves other chats and explicitly saved notes alone.
 
 In desktop chat and the CLI, type `Remember this: I label herb pots in teal.` to save a note. Type `/memories` to see saved notes, and `Forget <note ID or exact text>` to remove one. Frankesso does not save notes automatically. Use `/chats`, `/open <ID>`, `/new`, and `/delete <ID>` to inspect, reopen, start, or delete local chats. Forgetting a note does not erase old chats that mention it; deleting a chat does not remove separate notes.
 
