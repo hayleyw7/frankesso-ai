@@ -76,32 +76,45 @@ try:
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
     desktop.place_header_clear(top_clear)
-    sample_text = []
-    for row, height in ((4, 6), (5, 1)):
-        panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
-        panel.grid(row=row, column=0, columnspan=4 if row == 4 else 3, sticky="nsew", pady=6)
-        panel.columnconfigure(0, weight=1)
-        field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
-        field.grid(row=0, column=0, sticky="ew")
-        if row == 4:
-            prompt = "What grows in a shady garden?"
-            response = "A fern is a great place to start."
-            desktop.transcript_insert(field, prompt + "\n", "chat_user")
-            desktop.transcript_insert(field, "\n")
-            desktop.transcript_insert(field, response + "\n", "chat_assistant")
-            assert field.get("1.0", "end-1c") == f"{prompt}\n\n{response}\n"
-            assert "chat_user" in field.tag_names("1.0")
-            assert "chat_assistant" in field.tag_names("3.0")
-        else:
-            message_hint = desktop.attach_message_hint(tk, field, "light")
-            send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
-            composer_panel = panel
-            send_beside_input.grid(row=row, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
-        sample_text.append(field)
+    fixture.columnconfigure(0, weight=1)
+    fixture.rowconfigure(4, weight=1)
+    chat_panel = desktop.chat_panel(fixture, ttk)
+    chat_panel.grid(row=4, column=0, columnspan=4, sticky="nsew", pady=6)
+    chat_panel.columnconfigure(0, weight=1)
+    chat_panel.rowconfigure(0, weight=1)
+    transcript = desktop.BubbleTranscript(tk, ttk, chat_panel, "light")
+    prompt = "Hi"
+    response = "A fern is a great place to start."
+    long_prompt = "Describe the layout of a small shady garden. " * 9
+    user_bubble = transcript.append("You", prompt)
+    assistant_bubble = transcript.append("Frankesso", "A fern")
+    transcript.extend(assistant_bubble, " is a great place to start.")
+    long_bubble = transcript.append("You", long_prompt)
+
+    composer_panel = desktop.chat_panel(fixture, ttk, input_field=True)
+    composer_panel.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=6)
+    composer_panel.columnconfigure(0, weight=1)
+    composer_field = tk.Text(composer_panel, height=1, width=20, **desktop.chat_text_colors())
+    composer_field.grid(row=0, column=0, sticky="ew")
+    message_hint = desktop.attach_message_hint(tk, composer_field, "light")
+    send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
+    send_beside_input.grid(row=5, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
     root.deiconify()
     root.lift()
     root.update()
-    composer_field = sample_text[1]
+    assert user_bubble.field.get("1.0", "end-1c") == prompt
+    assert assistant_bubble.field.get("1.0", "end-1c") == response
+    assert long_bubble.field.get("1.0", "end-1c") == long_prompt
+    assert user_bubble.canvas.winfo_width() < transcript.viewport.winfo_width() // 3
+    assert user_bubble.canvas.winfo_rootx() + user_bubble.canvas.winfo_width() == (
+        transcript.stack.winfo_rootx() + transcript.stack.winfo_width())
+    assert assistant_bubble.canvas.winfo_rootx() == transcript.stack.winfo_rootx()
+    assert long_bubble.canvas.winfo_width() <= int(transcript.viewport.winfo_width() * .72)
+    assert long_bubble.canvas.winfo_height() > user_bubble.canvas.winfo_height()
+    assert long_bubble.field.yview()[1] >= .999
+    assistant_bubble.field.tag_add("sel", "1.0", "end-1c")
+    assert assistant_bubble.field.get("sel.first", "sel.last") == response
+    assistant_bubble.field.tag_remove("sel", "1.0", "end")
     assert composer_field.get("1.0", "end-1c") == ""
     assert message_hint.winfo_ismapped()
     composer_field.insert("1.0", "A copied first line\nand a second line.")
@@ -128,21 +141,17 @@ try:
         desktop.apply_chat_theme(root, ttk, mode, tk)
         assert root.cget("background").upper() == "#000000"
         assert style.lookup("Frankesso.TLabel", "foreground").upper() == "#FAF2E4"
-        for field in sample_text:
-            field.configure(**desktop.chat_text_colors(mode))
+        transcript.set_theme(mode)
+        composer_field.configure(**desktop.chat_text_colors(mode))
         desktop.style_message_hint(message_hint, mode)
         root.update()
         assert message_hint.winfo_ismapped()
         assert message_hint.cget("background") == composer_field.cget("background")
         assert message_hint.cget("foreground") != composer_field.cget("foreground")
-        transcript = sample_text[0]
-        desktop.configure_transcript_tags(transcript, mode, transcript.winfo_width())
-        assert transcript.tag_cget("chat_user", "justify") == "right"
-        assert transcript.tag_cget("chat_assistant", "justify") == "left"
-        user_fill = transcript.tag_cget("chat_user", "background")
-        assistant_fill = transcript.tag_cget("chat_assistant", "background")
-        assert len({user_fill, assistant_fill, transcript.cget("background")}) == 3
-        root.update()
+        user_fill = user_bubble.field.cget("background")
+        assistant_fill = assistant_bubble.field.cget("background")
+        assert len({user_fill, assistant_fill, transcript.viewport.cget("background")}) == 3
+        assert assistant_bubble.field.get("1.0", "end-1c") == response
         try:
             powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
             subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-File",
@@ -151,6 +160,9 @@ try:
                            check=True, timeout=30)
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Optional window capture skipped for {mode}: {error}", file=sys.stderr)
+    transcript.clear()
+    root.update()
+    assert not transcript.bubbles and not transcript.stack.winfo_children()
     root.withdraw()
 finally:
     root.destroy()

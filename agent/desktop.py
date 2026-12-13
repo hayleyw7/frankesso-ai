@@ -531,26 +531,173 @@ def chat_text_colors(mode="light"):
                 highlightthickness=0, borderwidth=0, relief="flat")
 
 
-def configure_transcript_tags(output, mode, width):
-    """Align both filled turns while preserving the selectable Tk transcript."""
-    page, text = theme_colors(mode)
-    user_fill = blend(text, page, 0.16)
-    assistant_fill = blend(text, page, 0.11)
-    user_inset = round(width * 0.33)
-    assistant_inset = round(width * 0.12)
-    # Keep distinct role tags even though the visible speaker headings are gone.
-    bubble = dict(spacing1=2, spacing3=2)
-    output.tag_configure("chat_user", justify="right", lmargin1=user_inset,
-                         lmargin2=user_inset, rmargin=8, background=user_fill, **bubble)
-    output.tag_configure("chat_assistant", justify="left", lmargin1=8,
-                         lmargin2=8, rmargin=assistant_inset, background=assistant_fill, **bubble)
-    output.tag_raise("sel")
+class MessageBubble:
+    """A padded, rounded bubble with native selectable message text."""
+    def __init__(self, tk, parent, font, scale, mode, user, name, scroll):
+        self.font = font
+        self.user = user
+        self.mode = mode
+        self.text = ""
+        self.resize_job = None
+        self.pad_x = round(10 * scale)
+        self.pad_y = round(7 * scale)
+        self.radius = round(10 * scale)
+        self.width = 1
+        self.height = font.metrics("linespace") + 2 * self.pad_y
+        self.canvas = tk.Canvas(parent, width=1, height=self.height, highlightthickness=0, bd=0)
+        self.canvas.pack(anchor="e" if user else "w", pady=(0, round(8 * scale)))
+        self.shape = self.canvas.create_polygon(0, 0, 1, 0, 0, 1, smooth=True, splinesteps=16, outline="")
+        self.field = tk.Text(self.canvas, name=name, wrap="word", state="disabled",
+                             padx=0, pady=0, font=font, **chat_text_colors(mode))
+        self.window = self.canvas.create_window(self.pad_x, self.pad_y, window=self.field, anchor="nw")
+        self.field.bind("<Configure>", self._schedule_height, add="+")
+        for widget in (self.canvas, self.field):
+            widget.bind("<MouseWheel>", scroll, add="+")
+            widget.bind("<Button-4>", scroll, add="+")
+            widget.bind("<Button-5>", scroll, add="+")
+        self.set_theme(mode)
 
-def transcript_insert(output, text, *tags):
-    output.configure(state="normal")
-    output.insert("end", text, tags)
-    output.see("end")
-    output.configure(state="disabled")
+    def set_theme(self, mode):
+        self.mode = mode
+        page, text = theme_colors(mode)
+        self.fill = blend(text, page, .16 if self.user else .11)
+        self.canvas.configure(background=page)
+        self.canvas.itemconfigure(self.shape, fill=self.fill)
+        colors = chat_text_colors(mode)
+        colors["background"] = self.fill
+        self.field.configure(**colors)
+
+    def extend(self, fragment, viewport_width):
+        if not fragment:
+            return
+        self.text += fragment
+        self.field.configure(state="normal")
+        self.field.insert("end", fragment)
+        self.field.configure(state="disabled")
+        self.layout(viewport_width)
+
+    def layout(self, viewport_width):
+        natural = max((self.font.measure(line) for line in self.text.split("\n")), default=0)
+        limit = max(2 * self.pad_x + 1, int(viewport_width * (.72 if self.user else .88)))
+        self.width = min(limit, max(2 * self.radius + 1, natural + 2 * self.pad_x + 2))
+        self._paint()
+        self.canvas.itemconfigure(self.window, width=max(1, self.width - 2 * self.pad_x))
+        self._schedule_height()
+
+    def _schedule_height(self, _event=None):
+        if self.resize_job is None:
+            self.resize_job = self.canvas.after_idle(self._measure_height)
+
+    def _measure_height(self):
+        self.resize_job = None
+        if self.field.winfo_width() != max(1, self.width - 2 * self.pad_x):
+            return  # Configure schedules a new measurement once Tk applies the width.
+        count = self.field.count("1.0", "end-1c", "update", "displaylines")
+        lines = 1 + int((count[0] if isinstance(count, tuple) else count) or 0)
+        height = lines * self.font.metrics("linespace")
+        self.height = height + 2 * self.pad_y
+        # A height-only Configure event can re-enter once; stable geometry stops it.
+        self.canvas.itemconfigure(self.window, height=height)
+        self._paint()
+
+    def _paint(self):
+        w, h = self.width, self.height
+        radius = min(self.radius, w // 2, h // 2)
+        self.canvas.configure(width=w, height=h)
+        self.canvas.coords(self.shape,
+                           radius, 0, w - radius, 0, w, 0, w, radius,
+                           w, h - radius, w, h, w - radius, h, radius, h,
+                           0, h, 0, h - radius, 0, radius, 0, 0)
+
+    def destroy(self):
+        if self.resize_job is not None:
+            self.canvas.after_cancel(self.resize_job)
+        self.canvas.destroy()
+
+
+class BubbleTranscript:
+    """Scrollable message widgets, shared by the real UI and the install smoke test."""
+    def __init__(self, tk, ttk, parent, mode):
+        from tkinter import font
+
+        self.mode = mode
+        self.tk = tk
+        self.bubbles = []
+        self.serial = 0
+        self.follow = True
+        page, _ = theme_colors(mode)
+        self.scale = parent.winfo_fpixels("1i") / 96
+        self.font = font.Font(root=parent, family="Segoe UI", size=11)
+        self.viewport = tk.Canvas(parent, width=1, height=1, bg=page, bd=0, highlightthickness=0,
+                                  yscrollincrement=max(1, round(16 * self.scale)))
+        self.viewport.grid(row=0, column=0, sticky="nsew")
+        self.stack = tk.Frame(self.viewport, bg=page, bd=0, highlightthickness=0)
+        self.window = self.viewport.create_window(0, 0, window=self.stack, anchor="nw")
+        scroll = ttk.Scrollbar(parent, orient="vertical", command=self._scroll_to,
+                               style="Frankesso.Vertical.TScrollbar")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.viewport.configure(yscrollcommand=scroll.set)
+        self.viewport.bind("<Configure>", self._resize, add="+")
+        self.stack.bind("<Configure>", self._update_scroll, add="+")
+        for widget in (self.viewport, self.stack):
+            widget.bind("<MouseWheel>", self._wheel, add="+")
+            widget.bind("<Button-4>", self._wheel, add="+")
+            widget.bind("<Button-5>", self._wheel, add="+")
+        self.viewport_width = 1
+
+    def _resize(self, event):
+        if event.width != self.viewport_width:
+            self.viewport_width = event.width
+            self.viewport.itemconfigure(self.window, width=event.width)
+            for bubble in self.bubbles:
+                bubble.layout(event.width)
+        self._update_scroll()
+
+    def _update_scroll(self, _event=None):
+        bounds = self.viewport.bbox(self.window)
+        self.viewport.configure(scrollregion=bounds or (0, 0, 0, 0))
+        if self.follow:
+            self.viewport.yview_moveto(1)
+
+    def _scroll_to(self, *args):
+        self.viewport.yview(*args)
+        self.follow = self.viewport.yview()[1] >= .999
+
+    def _wheel(self, event):
+        if event.num == 4 or event.delta > 0:
+            self._scroll_to("scroll", -3, "units")
+        elif event.num == 5 or event.delta < 0:
+            self._scroll_to("scroll", 3, "units")
+        return "break"
+
+    def append(self, speaker, text):
+        self.serial += 1
+        user = speaker == "You"
+        name = f"{'you' if user else 'frankesso'}_{self.serial}"
+        bubble = MessageBubble(self.tk, self.stack, self.font, self.scale, self.mode,
+                               user, name, self._wheel)
+        self.bubbles.append(bubble)
+        self.follow = True
+        bubble.extend(text, self.viewport_width)
+        return bubble
+
+    def extend(self, bubble, fragment):
+        bubble.extend(fragment, self.viewport_width)
+
+    def set_theme(self, mode):
+        self.mode = mode
+        page, _ = theme_colors(mode)
+        self.viewport.configure(background=page)
+        self.stack.configure(background=page)
+        for bubble in self.bubbles:
+            bubble.set_theme(mode)
+
+    def clear(self):
+        for bubble in self.bubbles:
+            bubble.destroy()
+        self.bubbles.clear()
+        self.follow = True
+        self._update_scroll()
 
 
 def style_message_hint(hint, mode):
@@ -615,12 +762,7 @@ def launch(tk, ttk, installed=False):
     chat_frame.grid(row=3, column=0, sticky="nsew")
     chat_frame.columnconfigure(0, weight=1)
     chat_frame.rowconfigure(0, weight=1)
-    output = tk.Text(chat_frame, wrap="word", state="disabled", font=("Segoe UI", 11),
-                     padx=0, pady=0, height=8, **chat_text_colors(mode))
-    output.grid(row=0, column=0, sticky="nsew")
-    scroll = ttk.Scrollbar(chat_frame, orient="vertical", command=output.yview, style="Frankesso.Vertical.TScrollbar")
-    scroll.grid(row=0, column=1, sticky="ns")
-    output.configure(yscrollcommand=scroll.set)
+    output = BubbleTranscript(tk, ttk, chat_frame, mode)
 
     composer_row = ttk.Frame(frame, style="Frankesso.TFrame")
     composer_row.grid(row=5, column=0, pady=(12, 0), sticky="ew")
@@ -637,28 +779,21 @@ def launch(tk, ttk, installed=False):
         nonlocal mode
         mode = new_mode
         apply_chat_theme(root, ttk, new_mode, tk)
-        for widget in (output, entry):
-            widget.configure(**chat_text_colors(new_mode))
+        output.set_theme(new_mode)
+        entry.configure(**chat_text_colors(new_mode))
         style_message_hint(message_hint, new_mode)
-        configure_transcript_tags(output, mode, output.winfo_width())
 
-    output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width), add="+")
-    configure_transcript_tags(output, mode, output.winfo_width())
     watch_system_theme(root, mode, render_theme)
     pending_after = None
 
     def append(speaker, text):
-        role = "chat_user" if speaker == "You" else "chat_assistant"
         if speaker not in ("You", "Frankesso"):
             text = speaker + ": " + text
-        transcript_insert(output, text + "\n", role)
-        transcript_insert(output, "\n")
+        output.append(speaker, text)
 
     def finish_reply(keep):
         nonlocal pending_after
         pending_after = None
-        transcript_insert(output, "\n", "chat_assistant")
-        transcript_insert(output, "\n")
         configure_action_button(root, send_button, "send", send)
         available(False)
         worker.inbox.put(keep)
@@ -672,6 +807,7 @@ def launch(tk, ttk, installed=False):
         nonlocal pending_after
         chunks = reveal_chunks(text)
         piece = next(chunks, "")
+        bubble = output.append("Frankesso", "")
         status.set("Replying offline…")
         configure_action_button(root, send_button, "stop", stop_reply)
         send_button.state(["!disabled"])
@@ -679,20 +815,19 @@ def launch(tk, ttk, installed=False):
         def tick():
             nonlocal pending_after, piece
             if piece:
-                transcript_insert(output, piece, "chat_assistant")
+                output.extend(bubble, piece)
             piece = next(chunks, "")
             if piece:
                 pending_after = root.after(REPLY_INTERVAL_MS, tick)
             else:
                 finish_reply(True)
 
-        # Deliver the first chunk on the same UI tick that receives any
-        # resolved reply, including the local exact test response.
+        # Display the first generated chunk on the same UI tick.
         tick()
 
     def available(enabled):
         send_button.state(["!disabled" if enabled else "disabled"])
-        has_transcript = output.compare("end-1c", ">", "1.0")
+        has_transcript = bool(output.bubbles)
         clear_button.state(["!disabled" if enabled and has_transcript else "disabled"])
 
     def send(*_):
@@ -710,9 +845,7 @@ def launch(tk, ttk, installed=False):
         return "break"
 
     def clear_transcript():
-        output.configure(state="normal")
-        output.delete("1.0", "end")
-        output.configure(state="disabled")
+        output.clear()
 
     def clear_chat():
         if clear_button.instate(["disabled"]):
