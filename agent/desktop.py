@@ -488,6 +488,11 @@ def chat_header(parent, ttk, logo, status):
     return header, brand, title, status_label
 
 
+
+def place_header_clear(button):
+    button.grid(row=0, column=2, sticky="se", padx=(BUTTON_GAP, 0))
+
+
 def theme_brand_asset(mode):
     return ASSETS / ("frankesso-logo-dark.png" if mode == "dark" else "frankesso-logo.png")
 
@@ -726,7 +731,7 @@ def launch(tk, ttk, installed=False):
     send_button = action_button(root, composer_row, ttk, tk, "send", send)
     send_button.grid(row=0, column=1, sticky="nse", padx=(BUTTON_GAP, 0))
     clear_button = action_button(root, header, ttk, tk, "clear", clear_chat)
-    clear_button.grid(row=0, column=2, sticky="ne", padx=(BUTTON_GAP, 0))
+    place_header_clear(clear_button)
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)

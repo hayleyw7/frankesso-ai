@@ -75,7 +75,7 @@ try:
     header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
-    top_clear.grid(row=0, column=2, sticky="ne", padx=(desktop.BUTTON_GAP, 0))
+    desktop.place_header_clear(top_clear)
     sample_text = []
     for row, height in ((4, 6), (5, 1)):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
@@ -118,9 +118,8 @@ try:
     assert ready_label.winfo_rootx() == title.winfo_rootx()
     assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
     assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_clear.winfo_rootx()
-    assert title.winfo_rooty() < top_clear.winfo_rooty() + top_clear.winfo_height()
-    assert top_clear.winfo_rooty() < title.winfo_rooty() + title.winfo_height()
-    assert top_clear.winfo_rooty() == header.winfo_rooty()
+    assert ready_label.winfo_rooty() < top_clear.winfo_rooty() + top_clear.winfo_height()
+    assert top_clear.winfo_rooty() + top_clear.winfo_height() == header.winfo_rooty() + header.winfo_height()
     assert top_clear.winfo_rootx() + top_clear.winfo_width() == header.winfo_rootx() + header.winfo_width()
     assert top_clear.winfo_rooty() < composer_panel.winfo_rooty()
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
