@@ -593,6 +593,82 @@ def theme_brand_asset(mode):
     return ASSETS / ("frankesso-logo-dark.png" if mode == "dark" else "frankesso-logo.png")
 
 
+@lru_cache(maxsize=32)
+def header_logo_png(source, height):
+    """Resize the bundled palette logo, preserving aspect ratio and soft transparent edges."""
+    offset, parts = 8, {}
+    while offset < len(source):
+        length, kind = struct.unpack_from(">I4s", source, offset)
+        parts.setdefault(kind, []).append(source[offset + 8:offset + 8 + length])
+        offset += length + 12
+    width, source_height, depth, mode, compression, filter_method, interlace = struct.unpack(
+        ">IIBBBBB", parts[b"IHDR"][0]
+    )
+    if (depth, mode, compression, filter_method, interlace) != (8, 3, 0, 0, 0):
+        raise ValueError("The bundled header logo needs to be an 8-bit palette PNG.")
+    raw = zlib.decompress(b"".join(parts[b"IDAT"]))
+    pitch = width + 1
+    if len(raw) != pitch * source_height or any(raw[::pitch]):
+        raise ValueError("The bundled header logo needs unfiltered rows.")
+    palette = list(struct.iter_unpack("BBB", parts[b"PLTE"][0]))
+    opacity = parts[b"tRNS"][0].ljust(len(palette), b"\xff")
+    rows = [raw[y * pitch + 1:(y + 1) * pitch] for y in range(source_height)]
+    visible = [y for y, row in enumerate(rows) if any(opacity[value] for value in row)]
+    rows = rows[visible[0]:visible[-1] + 1]  # Match artwork height, not the transparent top/bottom margin.
+    dest_width = max(1, round(width * height / len(rows)))
+
+    def samples(source_size, dest_size):
+        # Area averaging in integer units; preserve premultiplied alpha when downsizing.
+        for i in range(dest_size):
+            lo, hi = i * source_size, (i + 1) * source_size
+            yield tuple((j, min(hi, (j + 1) * dest_size) - max(lo, j * dest_size))
+                        for j in range(lo // dest_size, (hi - 1) // dest_size + 1))
+
+    xs = tuple(samples(width, dest_width))
+    raster = bytearray()
+    for ys in samples(len(rows), height):
+        raster.append(0)
+        for x_samples in xs:
+            alpha, red, green, blue = 0, 0, 0, 0
+            for y, y_weight in ys:
+                for x, x_weight in x_samples:
+                    index = rows[y][x]
+                    weight = opacity[index] * x_weight * y_weight
+                    r, g, b = palette[index]
+                    alpha += weight
+                    red += r * weight
+                    green += g * weight
+                    blue += b * weight
+            channels = tuple(round(color / alpha) for color in (red, green, blue)) if alpha else (0, 0, 0)
+            raster.extend((*channels, round(alpha / (width * len(rows)))))
+
+    def chunk(kind, content):
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", dest_width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raster)) + chunk(b"IEND", b""))
+
+
+def match_header_logo(root, tk, brand, send_button):
+    """Keep one Tk image alive and update it to the composer action’s actual height."""
+    source = theme_brand_asset("dark").read_bytes()
+    logo = tk.PhotoImage(master=root)
+    brand.configure(image=logo)
+    brand.logo_image = logo
+    current_height = None
+
+    def sync(height):
+        nonlocal current_height
+        if height > 1 and height != current_height:
+            png = header_logo_png(source, height)
+            width = struct.unpack_from(">I", png, 16)[0]
+            logo.configure(width=width, height=height, data=base64.b64encode(png).decode("ascii"))
+            current_height = height
+
+    sync(send_button.winfo_reqheight())
+    send_button.bind("<Configure>", lambda event: sync(event.height), add="+")
+
+
 def apply_scrollbar_surfaces(root, tk, style, page, foreground):
     """Use native scrolling mechanics with just a rounded thumb and flush track."""
     scale = round(root.winfo_fpixels("1i") * 100 / 96)
@@ -893,9 +969,8 @@ def launch(tk, ttk, installed=False):
     frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
-    logo = tk.PhotoImage(file=str(theme_brand_asset("dark"))).subsample(3, 3)
     status = tk.StringVar(value=SUMMONING)
-    header, _, _, _ = chat_header(frame, ttk, logo, status)
+    header, brand, _, _ = chat_header(frame, ttk, None, status)
     header.grid(row=0, column=0, pady=(0, CHAT_ACTION_INSET), sticky="ew")
 
     chat_frame = chat_panel(frame, ttk)
@@ -1014,6 +1089,7 @@ def launch(tk, ttk, installed=False):
 
     send_button = composer_send_button(root, composer_row, composer, ttk, tk, send)
     new_button = header_new_button(root, header, ttk, tk, send_button, start_new_chat)
+    match_header_logo(root, tk, brand, send_button)
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)

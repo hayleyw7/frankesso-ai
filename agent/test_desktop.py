@@ -263,6 +263,24 @@ class DesktopTests(unittest.TestCase):
             callback()
         self.assertEqual([call.args[0] for call in render.call_args_list], ["dark", "light"])
 
+    def test_header_logo_resizes_the_bundled_art_to_exact_button_height(self):
+        import zlib
+
+        source = desktop.theme_brand_asset("dark").read_bytes()
+        for height in (48, 72, 96):
+            with self.subTest(height=height):
+                png = desktop.header_logo_png(source, height)
+                width, actual = struct.unpack(">II", png[16:24])
+                self.assertEqual(actual, height)
+                self.assertEqual(width, round(256 * height / 252))
+                size = struct.unpack(">I", png[33:37])[0]
+                raster = zlib.decompress(png[41:41 + size])
+                pixels = [tuple(raster[y * (width * 4 + 1) + 1 + x * 4:
+                                       y * (width * 4 + 1) + 5 + x * 4])
+                          for y in range(height) for x in range(width)]
+                self.assertEqual(pixels[0][3], 0)
+                self.assertTrue(any(a > 100 and r > 180 and g < 100 and b < 100 for r, g, b, a in pixels))
+
     def test_dark_theme_uses_the_inverse_palette(self):
         root, ttk = Mock(), Mock()
         desktop.apply_chat_theme(root, ttk, "dark")

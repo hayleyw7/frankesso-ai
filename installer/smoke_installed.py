@@ -72,10 +72,8 @@ try:
     root.geometry("450x540+40+40")
     fixture = ttk.Frame(root, style="Frankesso.TFrame", padding=16)
     fixture.pack(fill="both", expand=True)
-    logo = tk.PhotoImage(file=str(desktop.theme_brand_asset("dark"))).subsample(4, 4)
-    assert logo.transparency_get(0, 0)
     status = tk.StringVar(value="Ready.")
-    header, _, title, ready_label = desktop.chat_header(fixture, ttk, logo, status)
+    header, brand, title, ready_label = desktop.chat_header(fixture, ttk, None, status)
     header.grid(row=0, column=0, sticky="ew", pady=(0, desktop.CHAT_ACTION_INSET))
     top_actions = []
     fixture.columnconfigure(0, weight=1)
@@ -108,6 +106,7 @@ try:
     )
     top_new = desktop.header_new_button(root, header, ttk, tk, send_beside_input,
                                        lambda: top_actions.append("new"))
+    desktop.match_header_logo(root, tk, brand, send_beside_input)
     root.deiconify()
     root.lift()
     root.update()
@@ -157,8 +156,9 @@ try:
     assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
     assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_new.winfo_rootx()
     assert str(top_new.cget("text")) == "New chat"
+    assert brand.logo_image.transparency_get(0, 0)
     assert top_new.winfo_width() == send_beside_input.winfo_width()
-    assert top_new.winfo_height() == send_beside_input.winfo_height()
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
     assert top_new.winfo_width() == top_new.winfo_height()
     assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
     top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
@@ -203,6 +203,7 @@ try:
         except (OSError, subprocess.SubprocessError) as error:
             print(f"Optional window capture skipped for {mode}: {error}", file=sys.stderr)
     assert transcript.font.cget("size") == 12
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
     assert str(composer_field.cget("font")) == str(long_bubble.field.cget("font")) == str(transcript.font)
     for chord in ("<Control-Key-plus>", "<Control-Key-equal>", "<Control-Key-minus>", "<Control-Key-0>"):
         assert root.bind(chord)
@@ -210,7 +211,7 @@ try:
     transcript.change_font_size(3)
     root.update()
     assert transcript.font.cget("size") == 15
-    assert top_new.winfo_height() == send_beside_input.winfo_height()
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
     assert top_new.winfo_width() == top_new.winfo_height()
     assert send_beside_input.winfo_width() == send_beside_input.winfo_height()
     top_gap = chat_panel.winfo_rooty() - (top_new.winfo_rooty() + top_new.winfo_height())
@@ -222,6 +223,7 @@ try:
     transcript.change_font_size()
     root.update()
     assert transcript.font.cget("size") == 12
+    assert brand.logo_image.height() == top_new.winfo_height() == send_beside_input.winfo_height()
     transcript.clear()
     root.update()
     assert not transcript.bubbles and not transcript.stack.winfo_children()
