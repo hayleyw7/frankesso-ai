@@ -739,7 +739,7 @@ def launch(tk, ttk, installed=False):
     new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
     new_button.pack(side="right", padx=(0, BUTTON_GAP))
     clear_button = action_button(root, header, ttk, tk, "clear", clear_chat)
-    clear_button.grid(row=0, column=2, sticky="e", padx=(BUTTON_GAP, 0))
+    clear_button.grid(row=0, column=2, sticky="ne", padx=(BUTTON_GAP, 0))
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)
