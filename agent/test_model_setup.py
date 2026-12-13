@@ -64,8 +64,7 @@ class ModelSetupTests(unittest.TestCase):
                 patch.object(model_setup, "import_model", side_effect=AssertionError("unexpected import")):
             worker = desktop.Worker(installed=True)
             try:
-                self.assertEqual(worker.outbox.get(timeout=3), ("status", "Verifying the bundled model…"))
-                self.assertEqual(worker.outbox.get(timeout=3), ("status", "Starting the local model…"))
+                self.assertEqual(worker.outbox.get(timeout=3), ("status", "Summoning…"))
                 self.assertEqual(worker.outbox.get(timeout=3)[0], "ready")
                 self.assertEqual(server.call_args.kwargs["model_path"], expected)
             finally:

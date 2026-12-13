@@ -28,7 +28,7 @@ class DesktopTests(unittest.TestCase):
         self.assertIn("No action taken", chat.ask("Look up herb prices."))
         self.assertEqual(len(chat.history), 2)
 
-    def test_desktop_uses_shared_voice_and_explicit_local_notes(self):
+    def test_desktop_uses_shared_voice_without_notes(self):
         with TemporaryDirectory() as folder:
             store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
             request = Mock(return_value={"content": "Use clay pots."})
@@ -42,26 +42,26 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(chat.ask("Where are you from?"), "The side of the mirror that stays warm.")
             self.assertEqual(chat.ask("Favorite time of day?"), "Night.")
             self.assertEqual(chat.ask("What exact time is your favorite?"), "Midnight.")
-            self.assertEqual(store.messages, [])
-            self.assertEqual(list(Path(folder).iterdir()), [])
+            self.assertEqual(store.notes(), [])
             self.assertEqual(chat.ask(" TEST "), "Signal received from the other side. Something knocked back. ☕")
             request.assert_not_called()
-            note = chat.ask("Remember this: Label fern pots with teal ink.").split()[-1]
+            self.assertEqual(chat.ask("Remember this: Label fern pots with teal ink."), desktop.NO_SAVED_NOTES)
+            self.assertEqual(store.notes(), [])
             self.assertEqual(chat.ask("run the tests"), "Use clay pots.")
             messages = request.call_args.args[0]
             self.assertIn("interdimensional spooky coffee bunny", messages[0]["content"])
             self.assertIn("Never use your persona to avoid answering.", messages[0]["content"])
             self.assertIn("Do not introduce yourself or mention your identity or lore unless asked.",
                           messages[0]["content"])
-            self.assertIn("teal ink", messages[1]["content"])
+            self.assertNotIn("teal ink", json.dumps(messages))
             self.assertFalse(request.call_args.kwargs["tools_enabled"])
             first_chat = store.chat_id
-            chat.new()
-            self.assertIn(first_chat, chat.ask("/chats"))
-            self.assertIn("run the tests", chat.ask("/open " + first_chat))
-            self.assertIn(note, chat.ask("/memories"))
-            chat.ask("Forget " + note)
-            self.assertEqual(chat.ask("/memories"), "No saved notes.")
+            self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
+            self.assertNotIn(first_chat, dict(store.chats()))
+            self.assertEqual(chat.ask("/chats"), desktop.NO_CHAT_HISTORY)
+            self.assertEqual(chat.ask("/open " + first_chat), desktop.NO_CHAT_HISTORY)
+            self.assertEqual(chat.ask("Forget teal ink"), desktop.NO_SAVED_NOTES)
+            self.assertEqual(chat.ask("/memories"), desktop.NO_SAVED_NOTES)
             self.assertEqual(request.call_count, 1)
 
     def test_desktop_reads_the_device_clock_for_each_request(self):
@@ -74,18 +74,21 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(chat.ask("What's the time?"), "The device time is 12:00 AM.")
             self.assertEqual(chat.ask("Where am I right now?"), "I do not have access to your location.")
             request.assert_not_called()
-            chat.ask("What happened in the news today?")
-            first = request.call_args.args[0][0]["content"]
-            self.assertIn("The device's local date is December 31, 2026.", first)
-            self.assertIn("Its local time is 12:00 AM.", first)
-            self.assertIn("Without a reliable dated source, say you cannot verify time-sensitive facts.", first)
+            for prompt in ("hello", "how are you today", "can you tell me about jupier",
+                           "What happened in the news today?"):
+                chat.ask(prompt)
+                system = request.call_args.args[0][0]["content"]
+                self.assertNotIn("December 31, 2026", system)
+                self.assertNotIn("12:00 AM", system)
+                self.assertIn("Do not volunteer the current date or time", system)
+                self.assertIn("Without a reliable dated source, say you cannot verify time-sensitive facts.", system)
             clock.now.return_value = datetime(2027, 1, 1, 12, 59, 59)
             self.assertEqual(chat.ask("What's the time?"), "The device time is 12:59 PM.")
             preferred.return_value = True
             self.assertEqual(chat.ask("What\'s the time?"), "The device time is 12:59.")
             chat.ask("What happened in the news today?")
             second = request.call_args.args[0][0]["content"]
-            self.assertIn("The device's local date is January 1, 2027.", second)
+            self.assertNotIn("January 1, 2027", second)
             self.assertNotIn("December 31, 2026", second)
 
     def test_desktop_rejects_tool_calls_even_with_saved_context(self):
@@ -184,10 +187,54 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(store.notes(), [{"id": note_id, "text": "Keep this saved note."}])
             chat.ask("What can I plant?")
             messages = json.dumps(request.call_args.args[0], ensure_ascii=False)
-            self.assertIn("Keep this saved note.", messages)
+            self.assertNotIn("Keep this saved note.", messages)
             self.assertNotIn("Remove this chat", messages)
             self.assertNotIn("Keep this chat", messages)
             self.assertNotIn("Partial prompt", messages)
+
+    def test_new_erases_the_current_chat_and_keeps_notes_without_reopening_history(self):
+        with TemporaryDirectory() as folder:
+            state = chat_state.ChatState(Path(folder), agent.Controller._check_components)
+            model = Mock()
+            chat = desktop.Chat(model, state)
+            state.remember("Keep my local note.")
+            chat.record("First conversation", "First reply.")
+            first_id = state.chat_id
+            for command in ("/chats", "/open " + first_id, "/delete " + first_id, "/new"):
+                self.assertEqual(chat.ask(command), desktop.NO_CHAT_HISTORY)
+            self.assertEqual(state.chat_id, first_id)
+            self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
+            self.assertEqual(state.messages, [])
+            self.assertNotIn(first_id, dict(state.chats()))
+            self.assertEqual([row["text"] for row in state.notes()], ["Keep my local note."])
+            model.assert_not_called()
+
+    def test_only_current_desktop_chat_restores_and_clear_survives_restart(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            check = agent.Controller._check_components
+            legacy = chat_state.ChatState(root, check)
+            legacy.remember("Legacy saved note.")
+            legacy.save_turn("Older conversation.", "Not the active one.")
+
+            state = desktop.DesktopChatState(root, check)
+            self.assertEqual(state.messages, [])
+            model = Mock(return_value={"content": "Dandelion."})
+            chat = desktop.Chat(model, state)
+            chat.record("My plant is a dandelion.", "Got it.")
+            reopened = desktop.DesktopChatState(root, check)
+            self.assertEqual(reopened.messages, state.messages)
+            chat = desktop.Chat(model, reopened)
+            chat.ask("What plant did I mention?")
+            payload = json.dumps(model.call_args.args[0])
+            self.assertIn("My plant is a dandelion.", payload)
+            self.assertNotIn("Legacy saved note.", payload)
+            self.assertNotIn("Older conversation.", payload)
+            self.assertEqual(desktop.manage_chat(chat, desktop.NEW_CHAT), ("new_chat", desktop.READY))
+            self.assertEqual(desktop.DesktopChatState(root, check).messages, [])
+            self.assertFalse((root / "desktop-active.json").exists())
+            self.assertEqual(len(legacy.chats()), 1)
+            self.assertEqual(legacy.notes()[0]["text"], "Legacy saved note.")
 
     def test_clear_failure_keeps_current_chat_and_context(self):
         with TemporaryDirectory() as folder:
@@ -216,31 +263,56 @@ class DesktopTests(unittest.TestCase):
             callback()
         self.assertEqual([call.args[0] for call in render.call_args_list], ["dark", "light"])
 
+    def test_header_logo_resizes_the_bundled_art_to_exact_button_height(self):
+        import zlib
+
+        source = desktop.theme_brand_asset("dark").read_bytes()
+        for height in (48, 72, 96):
+            with self.subTest(height=height):
+                png = desktop.header_logo_png(source, height)
+                width, actual = struct.unpack(">II", png[16:24])
+                self.assertEqual(actual, height)
+                self.assertEqual(width, round(256 * height / 252))
+                size = struct.unpack(">I", png[33:37])[0]
+                raster = zlib.decompress(png[41:41 + size])
+                pixels = [tuple(raster[y * (width * 4 + 1) + 1 + x * 4:
+                                       y * (width * 4 + 1) + 5 + x * 4])
+                          for y in range(height) for x in range(width)]
+                self.assertEqual(pixels[0][3], 0)
+                self.assertTrue(any(a > 100 and r > 180 and g < 100 and b < 100 for r, g, b, a in pixels))
+
     def test_dark_theme_uses_the_inverse_palette(self):
         root, ttk = Mock(), Mock()
         desktop.apply_chat_theme(root, ttk, "dark")
-        root.configure.assert_called_once_with(background="#0A0909")
+        root.configure.assert_called_once_with(background="#000000")
         styles = {call.args[0]: call.kwargs for call in ttk.Style.return_value.configure.call_args_list}
         self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#FAF2E4")
         primary = styles["Frankesso.Primary.TButton"]
-        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#0A0909"))
+        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#000000"))
         self.assertEqual(desktop.chat_text_colors("dark")["background"], "#0A0909")
 
-    def test_progressive_test_and_model_replies_follow_same_history_commit(self):
+    def test_test_and_generated_replies_use_the_same_progressive_history_path(self):
         with TemporaryDirectory() as folder:
             store = chat_state.ChatState(Path(folder), agent.Controller._check_components)
-            wanted = "Signal received from the other side. Something knocked back. ☕"
             request = Mock(return_value={"content": "Plant a fern. 🌿"})
             chat = desktop.Chat(request, state=store)
+            wanted = "Signal received from the other side. Something knocked back. ☕"
             self.assertEqual(chat.ask("test", defer_history=True), wanted)
-            self.assertEqual("".join(desktop.reveal_chunks(wanted)), wanted)
-            self.assertEqual(list(desktop.reveal_chunks("🌿abcé")), ["🌿abc", "é"])
-            chat.finish(False)
+            self.assertEqual(chat.pending, ("test", wanted))
             self.assertEqual(store.messages, [])
+            self.assertEqual("".join(desktop.reveal_chunks(wanted)), wanted)
+            chat.finish(True)
+            self.assertEqual(store.messages[-1]["content"], wanted)
             request.assert_not_called()
+
+            before = list(store.messages)
+            self.assertEqual(list(desktop.reveal_chunks("🌿abcé")), ["🌿abc", "é"])
             reply = chat.ask("Name an easy plant.", defer_history=True)
             self.assertEqual("".join(desktop.reveal_chunks(reply)), "Plant a fern. 🌿")
-            self.assertEqual(store.messages, [])
+            self.assertEqual(store.messages, before)
+            chat.finish(False)
+            self.assertEqual(store.messages, before)
+            chat.ask("Name an easy plant.", defer_history=True)
             chat.finish(True)
             self.assertEqual(store.messages[-1]["content"], "Plant a fern. 🌿")
             self.assertEqual((desktop.REPLY_INTERVAL_MS, desktop.REPLY_STEP), (30, 4))
@@ -248,12 +320,12 @@ class DesktopTests(unittest.TestCase):
     def test_windows_content_uses_shared_cream_palette(self):
         root, ttk = Mock(), Mock()
         desktop.apply_chat_theme(root, ttk)
-        root.configure.assert_called_once_with(background="#FAF2E4")
+        root.configure.assert_called_once_with(background="#000000")
         styles = {call.args[0]: call.kwargs for call in ttk.Style.return_value.configure.call_args_list}
         primary = styles["Frankesso.Primary.TButton"]
-        self.assertEqual((primary["background"], primary["foreground"]), ("#0A0909", "#FAF2E4"))
-        self.assertEqual(styles["Frankesso.Secondary.TButton"]["background"], "#FAF2E4")
-        self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#0A0909")
+        self.assertEqual((primary["background"], primary["foreground"]), ("#FAF2E4", "#000000"))
+        self.assertEqual(styles["Frankesso.Secondary.TButton"]["background"], "#000000")
+        self.assertEqual(styles["Frankesso.TLabel"]["foreground"], "#FAF2E4")
         self.assertEqual(desktop.chat_text_colors()["background"], "#FAF2E4")
         self.assertEqual(desktop.blend(desktop.INK, desktop.CREAM, desktop.DISABLED_LABEL_ALPHA), "#524E4A")
 
@@ -280,13 +352,61 @@ class DesktopTests(unittest.TestCase):
                     self.assertEqual(disabled(x, 0), border)
                 self.assertEqual(disabled(0, 0), (*desktop.rgb(page), 255))
                 self.assertNotEqual(surface["focus"], surface["normal"])
+            flat = desktop.button_surfaces(page, text, False, width=desktop.ACTION_SIZE, borderless=True)
+            self.assertEqual(flat["disabled"], flat["normal"])
+            self.assertEqual(pixels(flat["normal"])[2](24, 0), (*desktop.rgb(page), 255))
+            self.assertNotEqual(flat["focus"], flat["normal"])
+            action = desktop.button_surfaces(page, text, True, width=desktop.ACTION_SIZE,
+                                             borderless=True, primary_fill=desktop.ACTION_CHARCOAL)
+            _, _, disabled = pixels(action["disabled"])
+            disabled_gray = (*desktop.rgb(desktop.ACTION_DISABLED_CHARCOAL), 255)
+            self.assertEqual(disabled(18, 0), disabled_gray)
+            self.assertEqual(disabled(18, 24), disabled_gray)
+            self.assertLess(sum(desktop.rgb(desktop.ACTION_DISABLED_INK)), sum(desktop.rgb(desktop.CREAM)))
+            self.assertNotEqual(action["focus"], action["normal"])
 
-    def test_chat_panels_have_rounded_surfaces_in_both_themes(self):
+    def test_action_icons_have_transparent_dpi_scaled_surfaces(self):
+        import zlib
+        icons = [desktop.action_icon_png(action, desktop.INK, 150)
+                 for action in ("send", "clear", "new", "stop")]
+        self.assertEqual(len(set(icons)), 4)
+        for icon in icons:
+            self.assertEqual(struct.unpack(">II", icon[16:24]), (36, 36))
+            size = struct.unpack(">I", icon[33:37])[0]
+            raw = zlib.decompress(icon[41:41 + size])
+            self.assertEqual(raw[4], 0)
+            self.assertIn(255, (raw[y * 145 + x * 4 + 4] for y in range(36) for x in range(36)))
+
+    def test_header_clear_icon_stays_bottom_right_at_scaled_dpi(self):
+        import zlib
+
+        for scale in (100, 150, 200):
+            png = desktop.action_icon_png("clear", desktop.CREAM, scale, align_corner=True)
+            width, height = struct.unpack(">II", png[16:24])
+            self.assertEqual(width, round(48 * scale / 100))
+            self.assertEqual(height, width)
+            size = struct.unpack(">I", png[33:37])[0]
+            pixels = zlib.decompress(png[41:41 + size])
+            painted = [(x, y) for y in range(height) for x in range(width)
+                       if pixels[y * (width * 4 + 1) + 4 + x * 4] > 128]
+            for coordinates in zip(*painted):
+                self.assertGreater(min(coordinates), width // 2)
+                self.assertLessEqual(width - 1 - max(coordinates), round(3 * scale / 100))
+
+    def test_chat_panels_have_rounded_surfaces_without_dark_theme_borders(self):
+        import zlib
+
         for mode in ("light", "dark"):
             page, foreground = desktop.theme_colors(mode)
             normal = desktop.chat_surface_png(page, foreground)
             composer = desktop.chat_surface_png(page, foreground, input_field=True)
-            self.assertNotEqual(normal, composer)
+            if mode == "dark":
+                self.assertEqual(normal, composer)
+                size = struct.unpack(">I", normal[33:37])[0]
+                pixels = zlib.decompress(normal[41:41 + size])
+                self.assertEqual(tuple(pixels[65:69]), (*desktop.rgb(page), 255))
+            else:
+                self.assertNotEqual(normal, composer)
             self.assertEqual(struct.unpack(">II", normal[16:24]), (32, 32))
             self.assertEqual(desktop.CHAT_RADIUS, 10)
             self.assertEqual(desktop.chat_text_colors(mode)["highlightthickness"], 0)

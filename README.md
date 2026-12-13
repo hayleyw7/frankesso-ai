@@ -20,6 +20,8 @@ The bundled **Qwen3-4B (Q4_K_M)** was [released April 29, 2025](https://qwenlm.g
 
 Open **Frankesso** from Start. It verifies and opens the model installed with the app. There is no separate model download, import, or account setup. Desktop chat is text-only. The separate CLI retains approved local file tools. Uninstalling removes the desktop app, Start shortcut, and bundled model without touching separate CLI files.
 
+In Windows chat, press Enter or click Send. Press Shift+Enter for a new line. Chat and input text start at 12 pt. Use Ctrl+plus or Ctrl+minus to resize, or Ctrl+0 to reset. The Stop control remains available while a reply appears.
+
 ## Developer setup and command-line tools
 
 1. Keep the repository's folder structure intact. You need an existing runtime folder containing `runner/llama-server.exe` and `models/Qwen3-4B-Q4_K_M.gguf`, plus a local Python interpreter. No runner, model, package, or driver is downloaded automatically.

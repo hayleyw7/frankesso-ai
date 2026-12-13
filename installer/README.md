@@ -10,7 +10,7 @@ The Windows build uses the pinned [Python 3.13.16 Windows distribution](https://
 2. Run the full-model check and verify the bundled model, one genuine local reply, and clean startup/shutdown with the bundled executables.
 3. On a fresh standard Windows x64 user profile without Python/Git or the model, open Setup, search **Frankesso** in Start, and confirm the bunny icon launches the app. Confirm the first launch reaches Ready without asking for a model.
 4. With the complete package already downloaded, disconnect networking, run Setup, and verify two replies and a new chat. Confirm the installed app shuts down only its own local runner, cannot take over an occupied port, and relaunches once the other process closes.
-5. Uninstall through Windows **Installed apps** and check that the app, shortcut, and bundled model are removed while the source-only CLI is unaffected. Assess signing before any public distribution; do not ask users to disable security warnings or protection.
+5. In the same Windows account used to install, go to **Settings → Apps → Installed apps**, find **Frankesso**, and choose **Uninstall** and check that the app, shortcut, and bundled model are removed while the source-only CLI is unaffected. Assess signing before any public distribution; do not ask users to disable security warnings or protection.
 
 
 ## Windows / Android chat parity
