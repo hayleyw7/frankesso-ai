@@ -7,13 +7,13 @@ import tempfile
 import urllib.request
 from zipfile import ZIP_STORED, ZipFile
 
-NAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
-OLD_NAME = "qwen2.5-coder-0.5b-q4_k_m.gguf"
-SIZE = 491_400_032
-SHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+NAME = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+OLD_NAMES = ("qwen2.5-coder-0.5b-q4_k_m.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf")
+SIZE = 1_117_320_736
+SHA256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
 URL = (
-    "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF"
-    "/resolve/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF"
+    "/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
 )
 
 
@@ -33,7 +33,8 @@ def transfer_verified(source, destination=None):
 
 def prepare(directory):
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / OLD_NAME).unlink(missing_ok=True)
+    for old_name in OLD_NAMES:
+        (directory / old_name).unlink(missing_ok=True)
     target = directory / NAME
     if target.is_file() and target.stat().st_size == SIZE:
         try:

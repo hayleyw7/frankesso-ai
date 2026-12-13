@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
-    private static final String MODEL_FILENAME = "qwen2.5-0.5b-instruct-q4_k_m.gguf";
+    private static final String MODEL_FILENAME = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
     private static final long COPY_RESERVE_BYTES = 32L * 1024 * 1024;
     private static final Object MODEL_SETUP_LOCK = new Object();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -189,7 +189,7 @@ public final class MainActivity extends Activity {
                         if (closing.get()) return;
                         long usable = modelPath.getParent().toFile().getUsableSpace();
                         if (usable < ModelImport.MODEL_BYTES + COPY_RESERVE_BYTES) {
-                            complete(false, "Free at least 525 MB of device storage, then tap Retry setup.");
+                            complete(false, "Free at least 1.16 GB of device storage, then tap Retry setup.");
                             return;
                         }
                         unpackBundledModel();
