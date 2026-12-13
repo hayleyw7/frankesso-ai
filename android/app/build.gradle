@@ -9,7 +9,7 @@ android {
         applicationId 'app.frankesso.android.qwen15b'
         minSdk 26
         targetSdk 35
-        versionCode 15
+        versionCode 16
         versionName '2.0.0-test-qwen25-1.5b'
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {

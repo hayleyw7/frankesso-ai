@@ -84,7 +84,9 @@ def assert_system_palette(expected):
 
         shell = rgb(max(0, field[0] // 2), (head[1] + head[3]) // 2)
         interior = rgb(field[0] + 3 * (field[2] - field[0]) // 4, (field[1] + field[3]) // 2)
-        if shell == (0, 0, 0) and interior == expected:
+        top_edge = rgb((field[0] + field[2]) // 2, field[1])
+        dark_edge_ok = expected != (10, 9, 9) or top_edge == expected
+        if shell == (0, 0, 0) and interior == expected and dark_edge_ok:
             return
         time.sleep(0.5)
     raise RuntimeError(f"Expected black shell and composer fill {expected}.")

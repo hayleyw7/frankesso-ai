@@ -462,7 +462,7 @@ public final class MainActivity extends Activity {
 
     private GradientDrawable field(boolean input) {
         GradientDrawable shape = surface(backgroundColor());
-        shape.setStroke(dp(1), input ? foregroundColor() : mutedColor());
+        if (!dark) shape.setStroke(dp(1), input ? foregroundColor() : mutedColor());
         return shape;
     }
 
