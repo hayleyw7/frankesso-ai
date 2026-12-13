@@ -532,6 +532,38 @@ def transcript_insert(output, text, *tags):
     output.configure(state="disabled")
 
 
+def style_message_hint(hint, mode):
+    page, text = theme_colors(mode)
+    hint.configure(background=page, foreground=blend(text, page, 0.57))
+
+
+def attach_message_hint(tk, field, mode):
+    """Overlay a visual hint without ever putting it in the editable Text."""
+    hint = tk.Label(field, text="Message…", font=field.cget("font"), cursor="xterm",
+                    takefocus=False, anchor="nw", borderwidth=0, highlightthickness=0,
+                    padx=0, pady=0)
+    style_message_hint(hint, mode)
+
+    def sync(_event=None):
+        if field.edit_modified():
+            field.edit_modified(False)
+        if field.compare("1.0", "==", "end-1c"):
+            if not hint.winfo_manager():
+                # Leave the insertion caret visible while the Text has focus.
+                hint.place(x=3, y=0)
+        elif hint.winfo_manager():
+            hint.place_forget()
+
+    def focus_input(_event):
+        field.focus_set()
+        return "break"
+
+    hint.bind("<Button-1>", focus_input)
+    field.bind("<<Modified>>", sync, add="+")
+    sync()
+    return hint
+
+
 def launch(tk, ttk, installed=False):
     from tkinter import messagebox
 
@@ -578,16 +610,16 @@ def launch(tk, ttk, installed=False):
     scroll.grid(row=0, column=1, sticky="ns")
     output.configure(yscrollcommand=scroll.set)
 
-    ttk.Label(frame, style="Frankesso.TLabel", text="Message  ·  Enter to send, Shift+Enter for a new line").grid(
-        row=4, column=0, pady=(12, 4), sticky="w")
     composer_row = ttk.Frame(frame, style="Frankesso.TFrame")
-    composer_row.grid(row=5, column=0, sticky="ew")
+    composer_row.grid(row=5, column=0, pady=(12, 0), sticky="ew")
     composer_row.columnconfigure(0, weight=1)
     composer = chat_panel(composer_row, ttk, input_field=True)
     composer.grid(row=0, column=0, sticky="nsew")
     composer.columnconfigure(0, weight=1)
-    entry = tk.Text(composer, wrap="word", height=3, font=("Segoe UI", 11), padx=0, pady=0, **chat_text_colors(mode))
+    entry = tk.Text(composer, name="message", wrap="word", height=3, font=("Segoe UI", 11),
+                    padx=0, pady=0, **chat_text_colors(mode))
     entry.grid(row=0, column=0, sticky="ew")
+    message_hint = attach_message_hint(tk, entry, mode)
     buttons = ttk.Frame(frame, style="Frankesso.TFrame")
     buttons.grid(row=6, column=0, sticky="ew", pady=(8, 0))
 
@@ -598,7 +630,7 @@ def launch(tk, ttk, installed=False):
         brand.configure(image=logos[new_mode])
         for widget in (output, entry):
             widget.configure(**chat_text_colors(new_mode))
-
+        style_message_hint(message_hint, new_mode)
         configure_transcript_tags(output, mode, output.winfo_width())
 
     output.bind("<Configure>", lambda event: configure_transcript_tags(output, mode, event.width), add="+")

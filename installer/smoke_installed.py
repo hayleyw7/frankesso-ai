@@ -81,7 +81,7 @@ try:
     ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE).grid(
         row=6, column=3, sticky="e", pady=4)
     sample_text = []
-    for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
+    for row, height in ((4, 6), (5, 1)):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
         panel.grid(row=row, column=0, columnspan=4 if row == 4 else 3, sticky="nsew", pady=6)
         panel.columnconfigure(0, weight=1)
@@ -97,7 +97,7 @@ try:
             assert "chat_user" in field.tag_names("1.0")
             assert "chat_assistant" in field.tag_names("3.0")
         else:
-            field.insert("1.0", label)
+            message_hint = desktop.attach_message_hint(tk, field, "light")
             send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
             composer_panel = panel
             send_beside_input.grid(row=row, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
@@ -106,6 +106,16 @@ try:
     root.lift()
     root.update()
     composer_field = sample_text[1]
+    assert composer_field.get("1.0", "end-1c") == ""
+    assert message_hint.winfo_ismapped()
+    composer_field.insert("1.0", "A copied first line\nand a second line.")
+    root.update()
+    assert not message_hint.winfo_ismapped()
+    assert composer_field.get("1.0", "end-1c").endswith("and a second line.")
+    composer_field.delete("1.0", "end")
+    root.update()
+    assert message_hint.winfo_ismapped()
+    assert composer_field.get("1.0", "end-1c") == ""
     assert composer_field.winfo_rootx() + composer_field.winfo_width() <= send_beside_input.winfo_rootx()
     assert composer_panel.winfo_rooty() == send_beside_input.winfo_rooty()
     assert composer_panel.winfo_height() == send_beside_input.winfo_height()
@@ -118,7 +128,11 @@ try:
         header_art.configure(image=logos[mode])
         for field in sample_text:
             field.configure(**desktop.chat_text_colors(mode))
+        desktop.style_message_hint(message_hint, mode)
         root.update()
+        assert message_hint.winfo_ismapped()
+        assert message_hint.cget("background") == composer_field.cget("background")
+        assert message_hint.cget("foreground") != composer_field.cget("foreground")
         transcript = sample_text[0]
         desktop.configure_transcript_tags(transcript, mode, transcript.winfo_width())
         assert transcript.tag_cget("chat_user", "justify") == "right"
