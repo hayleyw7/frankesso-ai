@@ -112,6 +112,11 @@ try:
     bar_right = transcript.scrollbar.winfo_rootx() + transcript.scrollbar.winfo_width()
     assert transcript.scrollbar.winfo_rootx() - bubble_right >= transcript.scrollbar_gap
     assert chat_panel.winfo_rootx() + chat_panel.winfo_width() - bar_right == desktop.TRANSCRIPT_INSET[2]
+    bar_top = transcript.scrollbar.winfo_rooty()
+    bar_bottom = bar_top + transcript.scrollbar.winfo_height()
+    assert bar_top - chat_panel.winfo_rooty() == desktop.SCROLLBAR_END_INSET
+    assert chat_panel.winfo_rooty() + chat_panel.winfo_height() - bar_bottom == desktop.SCROLLBAR_END_INSET
+    assert transcript.viewport.winfo_rooty() > bar_top
     assert assistant_bubble.canvas.winfo_rootx() == transcript.stack.winfo_rootx()
     assert long_bubble.canvas.winfo_width() <= int(transcript.viewport.winfo_width() * .72)
     assert long_bubble.canvas.winfo_height() > user_bubble.canvas.winfo_height()

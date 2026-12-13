@@ -239,7 +239,9 @@ ACTION_LABELS = {"send": "Send", "clear": "Clear", "stop": "Stop"}
 DISABLED_OUTLINE_ALPHA = 0x4D / 255
 DISABLED_LABEL_ALPHA = 0xB3 / 255
 CHAT_RADIUS = 10
-TRANSCRIPT_INSET = (12, 10, 4, 10)
+TRANSCRIPT_INSET = (12, 0, 4, 0)
+TRANSCRIPT_VERTICAL_INSET = 10
+SCROLLBAR_END_INSET = 1
 SCROLLBAR_GAP = 8
 COMPOSER_INSET = (10, 7)
 
@@ -636,13 +638,14 @@ class BubbleTranscript:
         self.font = font.Font(root=parent, family="Segoe UI", size=11)
         self.viewport = tk.Canvas(parent, width=1, height=1, bg=page, bd=0, highlightthickness=0,
                                   yscrollincrement=max(1, round(16 * self.scale)))
-        self.viewport.grid(row=0, column=0, sticky="nsew")
+        self.viewport.grid(row=0, column=0, sticky="nsew", pady=TRANSCRIPT_VERTICAL_INSET)
         self.stack = tk.Frame(self.viewport, bg=page, bd=0, highlightthickness=0)
         self.window = self.viewport.create_window(0, 0, window=self.stack, anchor="nw")
         self.scrollbar = ttk.Scrollbar(parent, orient="vertical", command=self._scroll_to,
                                        style="Frankesso.Vertical.TScrollbar")
         self.scrollbar_gap = max(1, round(SCROLLBAR_GAP * self.scale))
-        self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(self.scrollbar_gap, 0))
+        self.scrollbar.grid(row=0, column=1, sticky="ns", padx=(self.scrollbar_gap, 0),
+                            pady=SCROLLBAR_END_INSET)
         self.viewport.configure(yscrollcommand=self.scrollbar.set)
         self.viewport.bind("<Configure>", self._resize, add="+")
         self.stack.bind("<Configure>", self._update_scroll, add="+")
