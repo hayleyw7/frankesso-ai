@@ -627,8 +627,6 @@ def launch(tk, ttk, installed=False):
                     padx=0, pady=0, **chat_text_colors(mode))
     entry.grid(row=0, column=0, sticky="ew")
     message_hint = attach_message_hint(tk, entry, mode)
-    buttons = ttk.Frame(frame, style="Frankesso.TFrame")
-    buttons.grid(row=6, column=0, sticky="ew", pady=(8, 0))
 
     def render_theme(new_mode):
         nonlocal mode
@@ -689,8 +687,7 @@ def launch(tk, ttk, installed=False):
         tick()
 
     def available(enabled):
-        for button in (send_button, new_button):
-            button.state(["!disabled" if enabled else "disabled"])
+        send_button.state(["!disabled" if enabled else "disabled"])
         has_transcript = output.compare("end-1c", ">", "1.0")
         clear_button.state(["!disabled" if enabled and has_transcript else "disabled"])
 
@@ -713,13 +710,6 @@ def launch(tk, ttk, installed=False):
         output.delete("1.0", "end")
         output.configure(state="disabled")
 
-    def new_chat():
-        available(False)
-        clear_transcript()
-        entry.delete("1.0", "end")
-        worker.inbox.put(None)
-        entry.focus_set()
-
     def clear_chat():
         if clear_button.instate(["disabled"]):
             return
@@ -736,8 +726,6 @@ def launch(tk, ttk, installed=False):
 
     send_button = action_button(root, composer_row, ttk, tk, "send", send)
     send_button.grid(row=0, column=1, sticky="nse", padx=(BUTTON_GAP, 0))
-    new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
-    new_button.pack(side="right", padx=(0, BUTTON_GAP))
     clear_button = action_button(root, header, ttk, tk, "clear", clear_chat)
     clear_button.grid(row=0, column=2, sticky="ne", padx=(BUTTON_GAP, 0))
     available(False)

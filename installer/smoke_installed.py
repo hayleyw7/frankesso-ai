@@ -38,7 +38,7 @@ try:
     assert style.layout("Frankesso.Chat.TFrame")[0][0] == "Frankesso.RoundedChat"
     assert style.layout("Frankesso.Composer.TFrame")[0][0] == "Frankesso.RoundedComposer"
     # Exercise the actual native ttk controls with the rounded shared surfaces.
-    radio = ttk.Button(root, text="New chat", style="Frankesso.Secondary.TButton")
+    radio = ttk.Button(root, text="Secondary control", style="Frankesso.Secondary.TButton")
     radio.state(["disabled"])
     radio.pack()
     activations = []
@@ -77,8 +77,6 @@ try:
     header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
     top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
     top_clear.grid(row=0, column=2, sticky="ne", padx=(desktop.BUTTON_GAP, 0))
-    ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE).grid(
-        row=6, column=3, sticky="e", pady=4)
     sample_text = []
     for row, height in ((4, 6), (5, 1)):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
