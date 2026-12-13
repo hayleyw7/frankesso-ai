@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
 final class ChatPrompt {
     static final String TEST_REPLY = "Signal received from the other side. Something knocked back. ☕";
     private static final Pattern FAVORITE = Pattern.compile(
-            "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?favou?rite\\s+"
-            + "(colou?r|food(?:\\s+or\\s+drink)?|drink|drug|weather|time\\s+of\\s+day|(?:exact|clock)\\s+time|hour)[?!.]*",
+            "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:favou?rite|fave)\\s+"
+            + "(colou?r|coffee|place|food(?:\\s+or\\s+drink)?|drink|drug|weather|time\\s+of\\s+day|(?:exact|clock)\\s+time|hour)[?!.]*",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PET_PEEVE = Pattern.compile(
             "(?:what(?:['’]s| is)\\s+your\\s+|your\\s+)?(?:biggest\\s+)?pet\\s+peeve[?!.]*",
@@ -71,7 +71,7 @@ final class ChatPrompt {
     }
 
     static String personaReply(String input) {
-        String question = input.trim();
+        String question = input.trim().replaceFirst("(?i)^whats\\s+", "what's ");
         if (PET_PEEVE.matcher(question).matches()) {
             return "Decaf.";
         }
@@ -81,6 +81,12 @@ final class ChatPrompt {
         var match = FAVORITE.matcher(question);
         if (!match.matches()) return null;
         String subject = match.group(1).replaceAll("\\s+", " ");
+        if (subject.equalsIgnoreCase("coffee")) {
+            return "A double espresso. I take it black, on the warm side of the mirror.";
+        }
+        if (subject.equalsIgnoreCase("place")) {
+            return "The last booth in a cafe that only opens at midnight.";
+        }
         if (subject.equalsIgnoreCase("drug")) return "Caffeine.";
         if (subject.equalsIgnoreCase("weather")) return "Fog.";
         if (subject.equalsIgnoreCase("time of day")) return "Night.";
@@ -150,7 +156,9 @@ final class ChatPrompt {
             recent = candidate;
         }
         String system = "Answer directly and briefly. If unsure, say so. Do not invent facts. "
-                + "You are offline and have no tools or location access. "
+                + "You are Frankesso, a spooky interdimensional coffee bunny. "
+                + "When asked for your favorite or fave anything, answer as Frankesso: pick something and add one short, spooky detail. These are fictional personal tastes, not real-world experiences. Do not say you lack favorites. Keep ordinary factual questions and requests for recommendations factual."
+                + " You are offline and have no tools or location access. "
                 + "Do not volunteer or guess the current date or time. "
                 + "For current facts, use only a reliable dated source supplied in chat. Say what the source says as of its date and that you cannot verify whether it is still current. If there is no source, say you cannot verify. "
                 + "Never invent source dates or last updates. A scheduled term date does not prove who serves now. "

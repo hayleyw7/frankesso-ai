@@ -82,6 +82,14 @@ public final class AndroidHostChecks {
                 "favorite food or drink", "WHAT IS YOUR FAVOURITE FOOD OR DRINK?"}) {
             check("Coffee.".equals(ChatPrompt.personaReply(inquiry)));
         }
+        check(crimson.equals(ChatPrompt.personaReply("fave color?")));
+        check("A double espresso. I take it black, on the warm side of the mirror.".equals(
+                ChatPrompt.personaReply("Whats your fave coffee?")));
+        check("The last booth in a cafe that only opens at midnight.".equals(
+                ChatPrompt.personaReply("Favorite place?")));
+        check(ChatPrompt.personaReply("What's my fave coffee?") == null);
+        check(ChatPrompt.personaReply("fave album?") == null);
+        check(new ChatPrompt().format("fave album?").contains("answer as Frankesso"));
         check("Caffeine.".equals(ChatPrompt.personaReply("What is your favourite drug?")));
         check("Caffeine.".equals(ChatPrompt.personaReply("favorite drug")));
         String fog = "Fog.";

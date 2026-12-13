@@ -204,7 +204,8 @@ def command(state, prompt):
 TEST_REPLY = "Signal received from the other side. Something knocked back. ☕"
 FAVORITE_COLOR_REPLY = "Crimson. It’s the only color that makes it through the portal intact."
 FAVORITE_QUESTION = re.compile(
-    r"(?:what(?:['’]s| is) your )?favou?rite (colou?r|food or drink|food|drink|drug|weather|time of day|exact time|clock time|hour)"
+    r"(?:what(?:['’]s| is) your |your )?(?:favou?rite|fave) "
+    r"(colou?r|coffee|place|food or drink|food|drink|drug|weather|time of day|exact time|clock time|hour)"
 )
 PET_PEEVE_QUESTION = re.compile(r"(?:what(?:['’]s| is) your )?(?:biggest )?pet peeve")
 
@@ -360,6 +361,10 @@ def direct_response(prompt):
     topic = match[1]
     if topic in {"color", "colour"}:
         return FAVORITE_COLOR_REPLY
+    if topic == "coffee":
+        return "A double espresso. I take it black, on the warm side of the mirror."
+    if topic == "place":
+        return "The last booth in a cafe that only opens at midnight."
     if topic == "weather":
         return "Fog."
     if topic == "time of day":
