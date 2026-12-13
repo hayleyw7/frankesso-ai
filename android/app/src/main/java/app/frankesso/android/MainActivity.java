@@ -63,13 +63,11 @@ public final class MainActivity extends Activity {
     private static final class ReplyInProgress {
         final String input;
         TextView bubble;
-        final boolean nativeReply;
         final AtomicBoolean canceled = new AtomicBoolean();
         String shown = "";
 
-        ReplyInProgress(String input, boolean nativeReply) {
+        ReplyInProgress(String input) {
             this.input = input;
-            this.nativeReply = nativeReply;
         }
     }
 
@@ -243,11 +241,11 @@ public final class MainActivity extends Activity {
         }
         composer.setText("");
         append(true, input);
-        boolean test = "test".equalsIgnoreCase(input);
-        String preset = test ? null : ChatPrompt.deviceClockReply(input, local, use24Hour);
-        if (!test && preset == null) preset = ChatPrompt.capabilityReply(input);
-        if (!test && preset == null) preset = chat.clarificationReply(input);
-        if (!test && preset == null) preset = ChatPrompt.personaReply(input);
+        String preset = "test".equalsIgnoreCase(input)
+                ? ChatPrompt.TEST_REPLY : ChatPrompt.deviceClockReply(input, local, use24Hour);
+        if (preset == null) preset = ChatPrompt.capabilityReply(input);
+        if (preset == null) preset = chat.clarificationReply(input);
+        if (preset == null) preset = ChatPrompt.personaReply(input);
         if (preset != null) {
             append(false, preset);
             // Keep persona replies out of model context, but preserve a clarification for the follow-up.
@@ -255,7 +253,7 @@ public final class MainActivity extends Activity {
             status.setText("Ready.");
             return;
         }
-        ReplyInProgress reply = new ReplyInProgress(input, !test);
+        ReplyInProgress reply = new ReplyInProgress(input);
         generation = reply;
         busy = true;
         status.setText("Starting a local reply…");
@@ -269,9 +267,7 @@ public final class MainActivity extends Activity {
                         if (firstText) status.setText("Replying offline…");
                     }
                 });
-                String text = reply.nativeReply
-                        ? model.reply(prompt, reply.canceled, progress)
-                        : LocalReply.stream(ChatPrompt.TEST_REPLY, reply.canceled, progress);
+                String text = model.reply(prompt, reply.canceled, progress);
                 onUi(() -> finishReply(reply, text, null));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -287,7 +283,7 @@ public final class MainActivity extends Activity {
     private void stopReply() {
         ReplyInProgress reply = generation;
         if (reply == null || reply.canceled.getAndSet(true)) return;
-        if (reply.nativeReply) model.cancel();
+        model.cancel();
         status.setText("Stopping the reply…");
         updateControls();
     }
@@ -314,7 +310,7 @@ public final class MainActivity extends Activity {
         } else if (text.isEmpty()) {
             status.setText("No reply. Try rephrasing.");
         } else {
-            if (reply.nativeReply) chat.rememberTurn(reply.input, text);
+            chat.rememberTurn(reply.input, text);
             status.setText("Ready.");
         }
         generation = null;
@@ -541,7 +537,7 @@ public final class MainActivity extends Activity {
         closing.set(true);
         if (generation != null) {
             generation.canceled.set(true);
-            if (generation.nativeReply) model.cancel();
+            model.cancel();
         }
         worker.execute(() -> { if (model != null) model.close(); });
         worker.shutdown();
