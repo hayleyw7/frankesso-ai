@@ -1,16 +1,16 @@
 # Frankesso
 <img src="assets/frankesso-logo.png" alt="Frankesso AI coffee bunny logo" align="right" width="160">
 
-**Lightweight AI chat. Fully offline.**
+**Fully offline AI chat. Lightweight by design. Built for privacy.**
 
 Frankesso v2 is **offline-only** on Windows desktop, Windows terminal, and Android. Chats run on your device, with no web search, telemetry, cloud fallback, or in-app model downloads.
 
-Frankesso supports bounded local text search, text edits with previews and backups, and document text extraction. Every file edit requires explicit approval. It has no shell, browser automation, arbitrary code execution, or automatic publishing tool.
+The separate developer CLI supports bounded local text search, text edits with previews and backups, and document text extraction. Every file edit requires explicit approval. It has no shell, browser automation, arbitrary code execution, or automatic publishing tool.
 
 ## Platform roadmap
 
-- **Available now:** Windows.
-- **Planned:** Linux, Android, macOS, and iOS.
+- **In v2 testing:** Windows x64 desktop and Android ARM64. Test builds are not public releases.
+- **Separate developer entry point:** Windows CLI.
 
 ## Windows desktop app
 
@@ -33,13 +33,19 @@ The launcher prefers an existing Codex bundled Python and falls back to `python`
 
 The launcher starts a separate CPU-only llama.cpp server on `127.0.0.1:18081` and opens the interactive controller in the current console. It refuses to take over an occupied port and stops only its own server on exit. An existing ordinary chat launcher and port 18080 are unchanged. See the [test evidence](agent/TEST-RESULTS.md) for the runtime version previously verified.
 
-## Local chat history & memory
+## Chat privacy on Windows and Android
 
-In desktop chat and the CLI, type `Remember this: I label herb pots in teal.` to save a note. Type `/memories` to see saved notes, and `Forget <note ID or exact text>` to remove one. Frankesso does not save notes automatically. Use `/chats`, `/open <ID>`, `/new`, and `/delete <ID>` to inspect, reopen, start, or delete local chats. Forgetting a note does not erase old chats that mention it; deleting a chat does not remove separate notes.
+The desktop and Android chat apps keep one current conversation on your device. Closing the app does not erase it. Reopen Frankesso to pick up where you left off. Your chat is not uploaded or synced.
 
-Use `Let's talk:` to discuss an idea or `Just the diff:` to see a proposed patch without editing a file. The GUI always runs text-only. CLI turns that use tools or follow loading private skills are not recorded.
+Select the **+** (New Chat), then confirm to erase the current conversation and clear its context. Cancelling keeps the chat. Frankesso does not offer a saved notes list or a way to reopen prior chats in these apps. New Chat does not remove the app, its settings, its bundled model, or separate developer CLI data.
 
-Chats and notes are ordinary unencrypted files local to this Windows account. Uninstall removes the app and model but keeps separate chat and note data so it stays available for the CLI or a reinstall. To remove it, delete the relevant chats and notes from Frankesso. The local data folder is `%LOCALAPPDATA%\Frankesso\chat-state`.
+On Windows, the v2 desktop app stores its current conversation in `%LOCALAPPDATA%\Frankesso\chat-state\desktop-active.json`. It is not encrypted by Frankesso. Uninstalling the app does not delete this desktop chat file; clear it with **New Chat** first if you do not want it retained. On Android, the conversation lives in the app's private local storage.
+
+## Developer CLI history and notes
+
+The optional Windows developer CLI has separate on-device chat and notes features. Use `/chats`, `/open <ID>`, `/new`, and `/delete <ID>` for CLI chats. Type `Remember this: I label herb pots in teal.` to save a CLI note, `/memories` to list saved notes, or `Forget <note ID or exact text>` to remove one. Deleting a CLI chat does not delete separate CLI notes, and forgetting a note does not erase prior chats.
+
+Use `Let's talk:` to discuss an idea or `Just the diff:` to see a proposed patch without editing a file. CLI turns that use tools or follow loading private skills are not recorded.
 
 ## File access and approvals
 
