@@ -397,14 +397,14 @@ def action_button(root, parent, ttk, tk, action, command):
     return button
 
 
-def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH):
+def button_surfaces(page, foreground, primary, scale=100, width=BUTTON_WIDTH, borderless=False):
     fill = foreground if primary else page
-    stroke = None if primary else foreground
+    stroke = None if primary or borderless else foreground
     disabled_ink = blend(foreground, page, DISABLED_OUTLINE_ALPHA)
     active = blend(page if primary else foreground, fill, .20 if foreground == CREAM else .14)
     return dict(
         normal=rounded_png(fill, stroke, scale=scale, width=width, matte=page),
-        disabled=rounded_png(page, disabled_ink, scale=scale, width=width, matte=page),
+        disabled=rounded_png(page, None if borderless else disabled_ink, scale=scale, width=width, matte=page),
         active=rounded_png(active, stroke, scale=scale, width=width, matte=page),
         focus=rounded_png(active, page if primary else foreground, scale=scale, width=width, matte=page),
     )
@@ -416,7 +416,8 @@ def apply_button_surfaces(root, ttk, tk, style, page, foreground):
     for role, primary, width in (("Primary", True, BUTTON_WIDTH), ("Secondary", False, BUTTON_WIDTH),
                                  ("ActionPrimary", True, ACTION_SIZE), ("ActionSecondary", False, ACTION_SIZE)):
         image = images.setdefault(role, {})
-        for state, data in button_surfaces(page, foreground, primary, scale, width).items():
+        for state, data in button_surfaces(page, foreground, primary, scale, width,
+                                           borderless=role == "ActionSecondary").items():
             encoded = base64.b64encode(data).decode("ascii")
             if state in image:
                 image[state].configure(data=encoded)
@@ -470,6 +471,20 @@ def apply_chat_surfaces(root, tk, style, page, foreground):
 def chat_panel(parent, ttk, input_field=False):
     style = "Frankesso.Composer.TFrame" if input_field else "Frankesso.Chat.TFrame"
     return ttk.Frame(parent, style=style, padding=COMPOSER_INSET if input_field else TRANSCRIPT_INSET)
+
+
+def chat_header(parent, ttk, logo, status):
+    header = ttk.Frame(parent, style="Frankesso.TFrame")
+    header.columnconfigure(1, weight=1)
+    brand = ttk.Label(header, style="Frankesso.TLabel", image=logo)
+    brand.grid(row=0, column=0, padx=(0, 12))
+    labels = ttk.Frame(header, style="Frankesso.TFrame")
+    labels.grid(row=0, column=1, sticky="ew")
+    title = ttk.Label(labels, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold"))
+    title.pack(anchor="w")
+    status_label = ttk.Label(labels, style="Frankesso.TLabel", textvariable=status, font=("Segoe UI", 9))
+    status_label.pack(anchor="w")
+    return header, brand, title, status_label
 
 
 def theme_brand_asset(mode):
@@ -585,19 +600,11 @@ def launch(tk, ttk, installed=False):
     frame.rowconfigure(3, weight=1)
     frame.columnconfigure(0, weight=1)
 
-    header = ttk.Frame(frame, style="Frankesso.TFrame")
-    header.grid(row=0, column=0, sticky="ew")
-    header.columnconfigure(1, weight=1)
     logos = {variant: tk.PhotoImage(file=str(theme_brand_asset(variant))).subsample(3, 3)
              for variant in ("light", "dark")}
-    brand = ttk.Label(header, style="Frankesso.TLabel", image=logos[mode])
-    brand.grid(row=0, column=0, padx=(0, 12))
-    ttk.Label(header, style="Frankesso.TLabel", text="Frankesso", font=("Segoe UI", 18, "bold")).grid(row=0, column=1, sticky="w")
     status = tk.StringVar(value="Starting the local model…")
-    status_row = ttk.Frame(frame, style="Frankesso.TFrame")
-    status_row.grid(row=1, column=0, pady=(6, 4), sticky="ew")
-    status_row.columnconfigure(0, weight=1)
-    ttk.Label(status_row, style="Frankesso.TLabel", textvariable=status).grid(row=0, column=0, sticky="w")
+    header, brand, _, _ = chat_header(frame, ttk, logos[mode], status)
+    header.grid(row=0, column=0, pady=(0, 8), sticky="ew")
 
     chat_frame = chat_panel(frame, ttk)
     chat_frame.grid(row=3, column=0, sticky="nsew")
@@ -731,8 +738,8 @@ def launch(tk, ttk, installed=False):
     send_button.grid(row=0, column=1, sticky="nse", padx=(BUTTON_GAP, 0))
     new_button = ttk.Button(buttons, text="New chat", style=SECONDARY_BUTTON_STYLE, command=new_chat)
     new_button.pack(side="right", padx=(0, BUTTON_GAP))
-    clear_button = action_button(root, status_row, ttk, tk, "clear", clear_chat)
-    clear_button.grid(row=0, column=1, sticky="e")
+    clear_button = action_button(root, header, ttk, tk, "clear", clear_chat)
+    clear_button.grid(row=0, column=2, sticky="e", padx=(BUTTON_GAP, 0))
     available(False)
     entry.bind("<Return>", send)
     entry.bind("<Shift-Return>", lambda _: None)

@@ -280,6 +280,10 @@ class DesktopTests(unittest.TestCase):
                     self.assertEqual(disabled(x, 0), border)
                 self.assertEqual(disabled(0, 0), (*desktop.rgb(page), 255))
                 self.assertNotEqual(surface["focus"], surface["normal"])
+            flat = desktop.button_surfaces(page, text, False, width=desktop.ACTION_SIZE, borderless=True)
+            self.assertEqual(flat["disabled"], flat["normal"])
+            self.assertEqual(pixels(flat["normal"])[2](24, 0), (*desktop.rgb(page), 255))
+            self.assertNotEqual(flat["focus"], flat["normal"])
 
     def test_action_icons_have_transparent_dpi_scaled_surfaces(self):
         import zlib

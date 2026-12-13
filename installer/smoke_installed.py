@@ -72,12 +72,11 @@ try:
     logos = {mode: tk.PhotoImage(file=str(desktop.theme_brand_asset(mode))).subsample(4, 4)
              for mode in ("light", "dark")}
     assert all(photo.transparency_get(0, 0) for photo in logos.values())
-    header_art = ttk.Label(fixture, style="Frankesso.TLabel", image=logos["light"])
-    header_art.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 10))
-    ready_label = ttk.Label(fixture, text="Ready", style="Frankesso.TLabel")
-    ready_label.grid(row=1, column=0, sticky="w")
-    top_clear = desktop.action_button(root, fixture, ttk, tk, "clear", lambda: None)
-    top_clear.grid(row=1, column=3, sticky="e", pady=4)
+    status = tk.StringVar(value="Ready.")
+    header, header_art, title, ready_label = desktop.chat_header(fixture, ttk, logos["light"], status)
+    header.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
+    top_clear = desktop.action_button(root, header, ttk, tk, "clear", lambda: None)
+    top_clear.grid(row=0, column=2, sticky="e", padx=(desktop.BUTTON_GAP, 0))
     ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE).grid(
         row=6, column=3, sticky="e", pady=4)
     sample_text = []
@@ -119,7 +118,11 @@ try:
     assert composer_field.winfo_rootx() + composer_field.winfo_width() <= send_beside_input.winfo_rootx()
     assert composer_panel.winfo_rooty() == send_beside_input.winfo_rooty()
     assert composer_panel.winfo_height() == send_beside_input.winfo_height()
-    assert ready_label.winfo_rootx() + ready_label.winfo_width() < top_clear.winfo_rootx()
+    assert ready_label.winfo_rootx() == title.winfo_rootx()
+    assert title.winfo_rooty() + title.winfo_height() <= ready_label.winfo_rooty()
+    assert ready_label.winfo_rootx() + ready_label.winfo_width() <= top_clear.winfo_rootx()
+    assert title.winfo_rooty() < top_clear.winfo_rooty() + top_clear.winfo_height()
+    assert top_clear.winfo_rooty() < title.winfo_rooty() + title.winfo_height()
     assert top_clear.winfo_rooty() < composer_panel.winfo_rooty()
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
     evidence.mkdir(exist_ok=True)
