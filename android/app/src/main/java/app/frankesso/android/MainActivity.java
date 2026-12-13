@@ -1,6 +1,7 @@
 package app.frankesso.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
@@ -29,6 +30,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
@@ -42,6 +46,10 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean closing = new AtomicBoolean();
     private final ChatPrompt chat = new ChatPrompt();
+    private final List<ChatArchive.Turn> currentTurns = new ArrayList<>();
+    private ChatArchive archive;
+    private String activeChatId;
+    private boolean archiveDirty;
     private NativeModel model; // Worker-owned.
     private Path modelPath;
     private LinearLayout page;
@@ -55,6 +63,8 @@ public final class MainActivity extends Activity {
     private EditText composer;
     private Button retryButton;
     private ImageButton clearButton;
+    private ImageButton newButton;
+    private ImageButton historyButton;
     private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
@@ -74,6 +84,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         modelPath = getNoBackupFilesDir().toPath().resolve(MODEL_FILENAME);
+        archive = new ChatArchive(getNoBackupFilesDir().toPath().resolve("chats"));
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(14), dp(16), dp(12));
@@ -95,7 +106,7 @@ public final class MainActivity extends Activity {
         header.addView(bunny, new LinearLayout.LayoutParams(dp(42), dp(42)));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        brand.setPadding(dp(12), 0, 0, 0);
+        brand.setPadding(dp(8), 0, 0, 0);
         title = label("Frankesso", 20);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         brand.addView(title);
@@ -103,19 +114,9 @@ public final class MainActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        clearButton = iconButton(false);
-        setActionIcon(clearButton, R.drawable.chat_clear, "Clear");
-        clearButton.setOnClickListener(v -> {
-            chat.clear();
-            transcript.removeAllViews();
-            transcriptLength = 0;
-            composer.setText("");
-        });
-        LinearLayout.LayoutParams clearSpace = (LinearLayout.LayoutParams) clearButton.getLayoutParams();
-        clearSpace.setMargins(0, 0, 0, 0);
-        clearSpace.setMarginStart(dp(8));
-        clearSpace.gravity = Gravity.BOTTOM;
-        header.addView(clearButton);
+        historyButton = headerIcon(header, R.drawable.chat_history, "Saved chats", this::showSavedChats);
+        newButton = headerIcon(header, R.drawable.chat_new, "New chat", this::startNewChat);
+        clearButton = headerIcon(header, R.drawable.chat_clear, "Delete chat", this::confirmDeleteChat);
         LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
         headerSpace.bottomMargin = dp(8);
         page.addView(header, headerSpace);
@@ -173,6 +174,132 @@ public final class MainActivity extends Activity {
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);
         prepareModel();
+        try {
+            String previous = archive.active();
+            if (previous != null) showChat(previous, archive.load(previous));
+        } catch (IOException e) {
+            new AlertDialog.Builder(this).setMessage("Could not reopen the current saved chat.")
+                    .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private ImageButton headerIcon(LinearLayout header, int icon, String label, Runnable action) {
+        ImageButton button = iconButton(false);
+        setActionIcon(button, icon, label);
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams space = (LinearLayout.LayoutParams) button.getLayoutParams();
+        space.setMargins(0, 0, 0, 0);
+        space.gravity = Gravity.BOTTOM;
+        header.addView(button);
+        return button;
+    }
+
+    private boolean saveChat() {
+        if (!archiveDirty) return true;
+        if (activeChatId == null) activeChatId = ChatArchive.newId();
+        try {
+            archive.save(activeChatId, currentTurns);
+            archive.activate(activeChatId);
+            archiveDirty = false;
+            return true;
+        } catch (IOException e) {
+            status.setText("Could not save this chat. Check device storage.");
+            return false;
+        }
+    }
+
+    private void rememberVisibleTurn(String input, String reply, boolean inModelContext) {
+        currentTurns.add(new ChatArchive.Turn(input, reply, inModelContext));
+        archiveDirty = true;
+        saveChat();
+        updateControls();
+    }
+
+    private void showChat(String id, List<ChatArchive.Turn> turns) {
+        activeChatId = id;
+        currentTurns.clear();
+        currentTurns.addAll(turns);
+        archiveDirty = false;
+        chat.clear();
+        transcript.removeAllViews();
+        transcriptLength = 0;
+        composer.setText("");
+        // Restore the prompt context even when older bubbles are beyond the display limit.
+        for (ChatArchive.Turn turn : turns) {
+            if (turn.remember) chat.rememberTurn(turn.input, turn.reply);
+        }
+        int first = turns.size();
+        int visibleChars = 0;
+        while (first > 0 && visibleChars < 20_000 && turns.size() - first < 150) {
+            ChatArchive.Turn turn = turns.get(--first);
+            visibleChars += turn.input.length() + turn.reply.length();
+        }
+        for (; first < turns.size(); first++) {
+            ChatArchive.Turn turn = turns.get(first);
+            append(true, turn.input);
+            if (!turn.reply.isEmpty()) append(false, turn.reply);
+        }
+        if (ready) status.setText("Ready.");
+        updateControls();
+    }
+
+    private void startNewChat() {
+        if (!ready || busy || !saveChat()) return;
+        try {
+            archive.activate(null);
+            showChat(null, new ArrayList<>());
+        } catch (IOException e) {
+            status.setText("Could not start a new chat.");
+        }
+    }
+
+    private void showSavedChats() {
+        if (!ready || busy || !saveChat()) return;
+        try {
+            List<ChatArchive.Entry> saved = archive.list();
+            var dialog = new AlertDialog.Builder(this).setTitle("Saved chats")
+                    .setNegativeButton("Close", null);
+            if (saved.isEmpty()) {
+                dialog.setMessage("No saved chats yet. Chats are saved on this device.").show();
+                return;
+            }
+            String[] labels = new String[saved.size()];
+            for (int i = 0; i < saved.size(); i++) {
+                ChatArchive.Entry entry = saved.get(i);
+                Date updated = new Date(entry.updated);
+                labels[i] = entry.title + "\n" + DateFormat.getDateFormat(this).format(updated)
+                        + " " + DateFormat.getTimeFormat(this).format(updated)
+                        + (entry.id.equals(activeChatId) ? " · Current chat" : "");
+            }
+            dialog.setItems(labels, (ignored, index) -> {
+                String id = saved.get(index).id;
+                if (id.equals(activeChatId)) return;
+                try {
+                    var turns = archive.load(id);
+                    archive.activate(id);
+                    showChat(id, turns);
+                } catch (IOException e) {
+                    status.setText("Could not reopen that saved chat.");
+                }
+            }).show();
+        } catch (IOException e) {
+            status.setText("Could not load saved chats.");
+        }
+    }
+
+    private void confirmDeleteChat() {
+        if (!ready || busy || currentTurns.isEmpty()) return;
+        new AlertDialog.Builder(this).setTitle("Delete this chat?")
+                .setMessage("This permanently deletes this chat from this device. Other saved chats stay.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, button) -> {
+                    try {
+                        archive.delete(activeChatId);
+                        showChat(null, new ArrayList<>());
+                    } catch (IOException e) {
+                        status.setText("Could not delete this chat.");
+                    }
+                }).show();
     }
 
     private void prepareModel() {
@@ -231,6 +358,10 @@ public final class MainActivity extends Activity {
         if (!ready || busy) return;
         String input = composer.getText().toString().trim();
         if (input.isEmpty()) return;
+        if (currentTurns.size() >= ChatArchive.MAX_TURNS) {
+            status.setText("This chat is full. Start a new chat to keep going.");
+            return;
+        }
         LocalDateTime local = LocalDateTime.now();
         boolean use24Hour = DateFormat.is24HourFormat(this);
         String prompt;
@@ -250,8 +381,10 @@ public final class MainActivity extends Activity {
         if (preset != null) {
             append(false, preset);
             // Keep persona replies out of model context, but preserve a clarification for the follow-up.
-            if (preset.equals(ChatPrompt.COUNTRY_CLARIFICATION)) chat.rememberTurn(input, preset);
+            boolean keepContext = preset.equals(ChatPrompt.COUNTRY_CLARIFICATION);
+            if (keepContext) chat.rememberTurn(input, preset);
             status.setText("Ready.");
+            rememberVisibleTurn(input, preset, keepContext);
             return;
         }
         ReplyInProgress reply = new ReplyInProgress(input);
@@ -313,7 +446,7 @@ public final class MainActivity extends Activity {
         }
         generation = null;
         busy = false;
-        updateControls();
+        rememberVisibleTurn(reply.input, reply.shown, !reply.canceled.get() && failure == null && !text.isEmpty());
     }
 
     private void complete(boolean available, String message) {
@@ -331,7 +464,9 @@ public final class MainActivity extends Activity {
 
     private void updateControls() {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
-        clearButton.setEnabled(ready && !busy);
+        clearButton.setEnabled(ready && !busy && !currentTurns.isEmpty());
+        newButton.setEnabled(ready && !busy);
+        historyButton.setEnabled(ready && !busy);
         if (generation == null) setActionIcon(sendButton, R.drawable.chat_send, "Send");
         else setActionIcon(sendButton, R.drawable.chat_stop, "Stop");
         sendButton.setEnabled(generation != null ? !generation.canceled.get() : ready && !busy);
@@ -430,7 +565,7 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (View button : new View[]{retryButton, clearButton, sendButton}) {
+        for (View button : new View[]{retryButton, clearButton, newButton, historyButton, sendButton}) {
             applyButtonTheme(button, button == sendButton);
         }
 
@@ -502,7 +637,7 @@ public final class MainActivity extends Activity {
                 new int[]{getColor(R.color.cream_muted), primary ? shell : cream});
         if (button instanceof Button) ((Button) button).setTextColor(content);
         if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
-        if (button == clearButton) {
+        if (button == clearButton || button == newButton || button == historyButton) {
             StateListDrawable fill = new StateListDrawable();
             fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
                     surface(shellFeedback));
@@ -510,7 +645,7 @@ public final class MainActivity extends Activity {
             button.setBackgroundTintList(null);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(shellFeedback),
                     fill, surface(android.graphics.Color.WHITE)));
-            // Lower the glyph to the status line without shrinking Clear's 48dp touch target.
+            // Lower the glyph to the status line without shrinking the 48dp touch targets.
             button.setPadding(dp(12), dp(20), dp(12), dp(4));
             return;
         }

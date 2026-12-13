@@ -35,6 +35,44 @@ public final class AndroidHostChecks {
             Files.deleteIfExists(folder);
         }
 
+        Path chatFolder = Files.createTempDirectory("frankesso-chat-archive-");
+        try {
+            var archive = new ChatArchive(chatFolder);
+            String first = ChatArchive.newId();
+            String second = ChatArchive.newId();
+            check(archive.active() == null && archive.list().isEmpty());
+            var a = new ChatArchive.Turn("First chat\nwith a line break", "A reply", true);
+            var b = new ChatArchive.Turn("Second chat", "A preset", false);
+            archive.save(first, java.util.List.of(a));
+            archive.activate(first);
+            check(archive.active().equals(first));
+            archive.activate(null);
+            check(archive.active() == null && archive.list().size() == 1);
+            archive.save(second, java.util.List.of(b));
+            archive.activate(second);
+            var restarted = new ChatArchive(chatFolder);
+            check(restarted.active().equals(second) && restarted.list().size() == 2);
+            check(restarted.list().stream().anyMatch(entry ->
+                    entry.id.equals(first) && entry.title.equals("First chat with a line break")));
+            var firstTurn = restarted.load(first).get(0);
+            check(firstTurn.input.equals(a.input) && firstTurn.reply.equals(a.reply) && firstTurn.remember);
+            restarted.activate(first);
+            restarted.delete(first);
+            check(restarted.active() == null && restarted.list().size() == 1);
+            check(restarted.list().get(0).id.equals(second));
+            check(restarted.load(second).get(0).reply.equals(b.reply) && !restarted.load(second).get(0).remember);
+            rejects(() -> restarted.activate(first));
+            rejects(() -> restarted.delete("../a.chat"));
+            try (var files = Files.list(chatFolder)) {
+                check(files.noneMatch(file -> file.toString().endsWith(".part")));
+            }
+        } finally {
+            try (var files = Files.list(chatFolder)) {
+                for (Path path : files.toArray(Path[]::new)) Files.deleteIfExists(path);
+            }
+            Files.deleteIfExists(chatFolder);
+        }
+
         String crimson = "Crimson. It’s the only color that makes it through the portal intact.";
         for (String inquiry : new String[]{"What’s your favorite color?", "What's your favourite colour?!",
                 "WHAT IS YOUR FAVORITE COLOUR", " favorite color? ", "your favourite colour"}) {

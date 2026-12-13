@@ -39,10 +39,19 @@ def tap(n):
 wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Ready."), 150)
 print("Fresh bundled model prepared and opened in Android while offline.", flush=True)
 controls = screen()
-clear_control = find(controls, lambda n: n.get("content-desc") == "Clear")
+clear_control = find(controls, lambda n: n.get("content-desc") == "Delete chat")
 send_control = find(controls, lambda n: n.get("content-desc") == "Send")
 assert clear_control is not None and send_control is not None
 assert not clear_control.get("text") and not send_control.get("text")
+history_control = find(controls, lambda n: n.get("content-desc") == "Saved chats")
+new_control = find(controls, lambda n: n.get("content-desc") == "New chat")
+assert history_control is not None and new_control is not None
+assert not history_control.get("text") and not new_control.get("text")
+assert clear_control.get("enabled") == "false"
+def bounds(node):
+    return list(map(int, re.findall(r"\d+", node.get("bounds"))))
+assert bounds(history_control)[2] <= bounds(new_control)[0]
+assert bounds(new_control)[2] <= bounds(clear_control)[0]
 composer_control = find(controls, lambda n: n.get("class") == "android.widget.EditText")
 assert composer_control is not None
 clear_bounds = list(map(int, re.findall(r"\d+", clear_control.get("bounds"))))
@@ -114,8 +123,40 @@ wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
 adb("shell", "cmd", "uimode", "night", "no")
 assert_system_palette((250, 242, 228))
 wait_for(lambda nodes: find(nodes, lambda n: signal in n.get("text", "")), 15)
-tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("content-desc") == "Clear" and n.get("enabled") == "true"), 15))
+def tap_action(name):
+    tap(wait_for(lambda nodes: find(nodes, lambda n:
+        n.get("content-desc") == name and n.get("enabled") == "true"), 15))
+
+
+def tap_text(label):
+    tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == label), 15))
+
+
+def open_saved(title):
+    tap_action("Saved chats")
+    tap(wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith(title)), 15))
+
+
+tap_action("New chat")
 wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
+ask("favorite food or drink")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Coffee."), 15)
+open_saved("test")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
+tap_action("Delete chat")
+tap_text("Cancel")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == signal), 15)
+tap_action("Delete chat")
+tap_text("Delete")
+wait_for(lambda nodes: True if all(signal not in n.get("text", "") for n in nodes) else None, 15)
+open_saved("favorite food or drink")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text") == "Coffee."), 15)
+tap_action("Delete chat")
+tap_text("Delete")
+tap_action("Saved chats")
+wait_for(lambda nodes: find(nodes, lambda n: n.get("text", "").startswith("No saved chats yet.")), 15)
+tap_text("Close")
+print("New chat preserves prior messages, saved chats reopen, and delete is scoped and confirmed.", flush=True)
 ask("Name a flower.")
 started = time.monotonic()
 
