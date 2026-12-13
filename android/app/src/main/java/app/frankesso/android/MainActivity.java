@@ -150,7 +150,17 @@ public final class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) send();
             return true;
         });
-        page.addView(composer, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout composeRow = row();
+        composeRow.setGravity(Gravity.BOTTOM);
+        composeRow.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        sendButton = iconButton(true);
+        setActionIcon(sendButton, R.drawable.chat_send, "Send");
+        sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
+        LinearLayout.LayoutParams sendSpace = (LinearLayout.LayoutParams) sendButton.getLayoutParams();
+        sendSpace.setMargins(0, 0, 0, 0);
+        sendSpace.setMarginStart(dp(8));
+        composeRow.addView(sendButton);
+        page.addView(composeRow, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout actions = row();
         clearButton = iconButton(false);
@@ -162,13 +172,6 @@ public final class MainActivity extends Activity {
             composer.setText("");
         });
         actions.addView(clearButton);
-        View gap = new View(this);
-        gap.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        actions.addView(gap, new LinearLayout.LayoutParams(0, 0, 1));
-        sendButton = iconButton(true);
-        setActionIcon(sendButton, R.drawable.chat_send, "Send");
-        sendButton.setOnClickListener(v -> { if (generation != null) stopReply(); else send(); });
-        actions.addView(sendButton);
         page.addView(actions);
         setContentView(page);
         applyTheme(getResources().getConfiguration().uiMode);

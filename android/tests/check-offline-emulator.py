@@ -43,7 +43,14 @@ clear_control = find(controls, lambda n: n.get("content-desc") == "Clear")
 send_control = find(controls, lambda n: n.get("content-desc") == "Send")
 assert clear_control is not None and send_control is not None
 assert not clear_control.get("text") and not send_control.get("text")
-assert int(re.findall(r"\d+", clear_control.get("bounds"))[2]) < int(re.findall(r"\d+", send_control.get("bounds"))[0])
+composer_control = find(controls, lambda n: n.get("class") == "android.widget.EditText")
+assert composer_control is not None
+clear_bounds = list(map(int, re.findall(r"\d+", clear_control.get("bounds"))))
+send_bounds = list(map(int, re.findall(r"\d+", send_control.get("bounds"))))
+composer_bounds = list(map(int, re.findall(r"\d+", composer_control.get("bounds"))))
+assert composer_bounds[2] <= send_bounds[0]                # Send sits to the right of the input.
+assert max(composer_bounds[1], send_bounds[1]) < min(composer_bounds[3], send_bounds[3])
+assert clear_bounds[0] < send_bounds[0] and clear_bounds[1] >= composer_bounds[3]
 
 
 def assert_system_palette(expected):
