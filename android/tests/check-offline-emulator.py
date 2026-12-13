@@ -65,16 +65,29 @@ assert clear_bounds[3] < composer_bounds[1]
 def assert_system_palette(expected):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
+        nodes = screen()
+        title_node = find(nodes, lambda n: n.get("text") == "Frankesso")
+        input_node = find(nodes, lambda n: n.get("class") == "android.widget.EditText")
+        if title_node is None or input_node is None:
+            continue
+        head = list(map(int, re.findall(r"\d+", title_node.get("bounds"))))
+        field = list(map(int, re.findall(r"\d+", input_node.get("bounds"))))
         raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=15)
         width, height, pixel_format = struct.unpack_from("<III", raw)
         if pixel_format not in (1, 2) or len(raw) < width * height * 4 + 12:
             raise RuntimeError("Expected RGBA/RGBX emulator screenshot.")
         pixels = raw[-width * height * 4:]
-        sampled = [pixels[i:i + 3] for i in range(0, len(pixels), 404)]
-        if sum(value == bytes(expected) for value in sampled) > len(sampled) // 2:
+
+        def rgb(x, y):
+            offset = (y * width + x) * 4
+            return tuple(pixels[offset:offset + 3])
+
+        shell = rgb(max(0, field[0] // 2), (head[1] + head[3]) // 2)
+        interior = rgb(field[0] + 3 * (field[2] - field[0]) // 4, (field[1] + field[3]) // 2)
+        if shell == (0, 0, 0) and interior == expected:
             return
         time.sleep(0.5)
-    raise RuntimeError(f"App screen did not adopt the system palette {expected}.")
+    raise RuntimeError(f"Expected black shell and composer fill {expected}.")
 
 
 assert all(n.get("content-desc") != "Settings" and n.get("text") != "Settings" for n in screen())

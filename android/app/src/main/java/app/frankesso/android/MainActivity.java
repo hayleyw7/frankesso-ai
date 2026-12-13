@@ -411,11 +411,11 @@ public final class MainActivity extends Activity {
 
     private void applyTheme(int uiMode) {
         dark = systemUsesDark(uiMode);
-        page.setBackgroundColor(backgroundColor());
-        for (TextView text : new TextView[]{title, status, composer}) {
-            text.setTextColor(foregroundColor());
-        }
-        bunny.setImageResource(dark ? R.drawable.frankesso_full_dark : R.drawable.frankesso_full);
+        page.setBackgroundColor(getColor(R.color.shell));
+        title.setTextColor(getColor(R.color.cream));
+        status.setTextColor(getColor(R.color.cream));
+        composer.setTextColor(foregroundColor());
+        bunny.setImageResource(R.drawable.frankesso_full_dark);
         scroll.setBackground(field(false));
         for (int i = 0; i < transcript.getChildCount(); i++) {
             TextView bubble = (TextView) transcript.getChildAt(i);
@@ -442,14 +442,14 @@ public final class MainActivity extends Activity {
             WindowInsetsController controller = getWindow().getInsetsController();
             int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                     | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : lightBars, lightBars);
+            if (controller != null) controller.setSystemBarsAppearance(0, lightBars);
         } else {
             // On older versions the OS draws opaque app-colored system bars.
-            getWindow().setStatusBarColor(backgroundColor());
-            getWindow().setNavigationBarColor(backgroundColor());
+            getWindow().setStatusBarColor(getColor(R.color.shell));
+            getWindow().setNavigationBarColor(getColor(R.color.shell));
             View decor = getWindow().getDecorView();
             int lightBars = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~lightBars) | (dark ? 0 : lightBars));
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() & ~lightBars);
         }
     }
 
@@ -495,33 +495,34 @@ public final class MainActivity extends Activity {
 
     private void applyButtonTheme(View button, boolean primary) {
         int[][] states = {{-android.R.attr.state_enabled}, {}};
+        int shell = getColor(R.color.shell);
+        int cream = getColor(R.color.cream);
+        int shellFeedback = getColor(R.color.cream_feedback);
         ColorStateList content = new ColorStateList(states,
-                new int[]{mutedColor(), primary ? backgroundColor() : foregroundColor()});
+                new int[]{getColor(R.color.cream_muted), primary ? shell : cream});
         if (button instanceof Button) ((Button) button).setTextColor(content);
         if (button instanceof ImageButton) ((ImageButton) button).setImageTintList(content);
         if (button == clearButton) {
             StateListDrawable fill = new StateListDrawable();
             fill.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
-                    surface(feedbackColor()));
+                    surface(shellFeedback));
             fill.addState(new int[]{}, surface(android.graphics.Color.TRANSPARENT));
             button.setBackgroundTintList(null);
-            button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedbackColor()),
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(shellFeedback),
                     fill, surface(android.graphics.Color.WHITE)));
             // Lower the glyph to the status line without shrinking Clear's 48dp touch target.
             button.setPadding(dp(12), dp(20), dp(12), dp(4));
             return;
         }
-        GradientDrawable disabled = surface(backgroundColor());
-        disabled.setStroke(dp(1), getColor(dark
-                ? R.color.cream_disabled_outline : R.color.ink_disabled_outline));
-        GradientDrawable enabled = surface(primary ? foregroundColor() : backgroundColor());
-        if (!primary) enabled.setStroke(dp(1), foregroundColor());
+        GradientDrawable disabled = surface(shell);
+        disabled.setStroke(dp(1), getColor(R.color.cream_disabled_outline));
+        GradientDrawable enabled = surface(primary ? cream : shell);
+        if (!primary) enabled.setStroke(dp(1), cream);
         StateListDrawable fill = new StateListDrawable();
         fill.addState(states[0], disabled);
         fill.addState(states[1], enabled);
         button.setBackgroundTintList(null);
-        int feedback = primary
-                ? getColor(dark ? R.color.ink_feedback : R.color.cream_feedback) : feedbackColor();
+        int feedback = primary ? getColor(R.color.ink_feedback) : shellFeedback;
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(feedback), fill, null));
         button.setPadding(dp(12), 0, dp(12), 0);
     }

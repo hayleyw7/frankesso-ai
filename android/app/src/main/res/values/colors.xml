@@ -1,5 +1,6 @@
 <resources>
     <!-- Base RGB values come directly from the original bunny artwork. -->
+    <color name="shell">#000000</color>
     <color name="cream">#FAF2E4</color>
     <color name="ink">#0A0909</color>
     <color name="cream_disabled_outline">#4DFAF2E4</color>
