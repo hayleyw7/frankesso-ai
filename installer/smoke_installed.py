@@ -74,21 +74,16 @@ try:
     assert all(photo.transparency_get(0, 0) for photo in logos.values())
     header_art = ttk.Label(fixture, style="Frankesso.TLabel", image=logos["light"])
     header_art.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 10))
-    for row, (label, disabled) in enumerate((("Ready", False), ("Starting model", True)), 1):
-        ttk.Label(fixture, text=label, style="Frankesso.TLabel").grid(row=row, column=0, padx=(0, 12), sticky="w")
-        examples = (
-            desktop.action_button(root, fixture, ttk, tk, "clear", lambda: None),
-            ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE),
-            desktop.action_button(root, fixture, ttk, tk, "send", lambda: None),
-        )
-        for col, button in enumerate(examples, 1):
-            button.grid(row=row, column=col, padx=(0, 8), pady=4)
-            if disabled:
-                button.state(["disabled"])
+    ready_label = ttk.Label(fixture, text="Ready", style="Frankesso.TLabel")
+    ready_label.grid(row=1, column=0, sticky="w")
+    top_clear = desktop.action_button(root, fixture, ttk, tk, "clear", lambda: None)
+    top_clear.grid(row=1, column=3, sticky="e", pady=4)
+    ttk.Button(fixture, text="New chat", style=desktop.SECONDARY_BUTTON_STYLE).grid(
+        row=6, column=3, sticky="e", pady=4)
     sample_text = []
     for row, (label, height) in enumerate((("A synthetic transcript", 6), ("A synthetic draft message", 1)), 4):
         panel = desktop.chat_panel(fixture, ttk, input_field=row == 5)
-        panel.grid(row=row, column=0, columnspan=4 if row == 4 else 3, sticky="ew", pady=6)
+        panel.grid(row=row, column=0, columnspan=4 if row == 4 else 3, sticky="nsew", pady=6)
         panel.columnconfigure(0, weight=1)
         field = tk.Text(panel, height=height, width=20, **desktop.chat_text_colors())
         field.grid(row=0, column=0, sticky="ew")
@@ -104,16 +99,18 @@ try:
         else:
             field.insert("1.0", label)
             send_beside_input = desktop.action_button(root, fixture, ttk, tk, "send", lambda: None)
-            send_beside_input.grid(row=row, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="se")
+            composer_panel = panel
+            send_beside_input.grid(row=row, column=3, padx=(desktop.BUTTON_GAP, 0), pady=6, sticky="nse")
         sample_text.append(field)
     root.deiconify()
     root.lift()
     root.update()
     composer_field = sample_text[1]
     assert composer_field.winfo_rootx() + composer_field.winfo_width() <= send_beside_input.winfo_rootx()
-    assert max(composer_field.winfo_rooty(), send_beside_input.winfo_rooty()) < min(
-        composer_field.winfo_rooty() + composer_field.winfo_height(),
-        send_beside_input.winfo_rooty() + send_beside_input.winfo_height())
+    assert composer_panel.winfo_rooty() == send_beside_input.winfo_rooty()
+    assert composer_panel.winfo_height() == send_beside_input.winfo_height()
+    assert ready_label.winfo_rootx() + ready_label.winfo_width() < top_clear.winfo_rootx()
+    assert top_clear.winfo_rooty() < composer_panel.winfo_rooty()
     evidence = Path(os.environ.get("RUNNER_TEMP", str(app))) / "frankesso-button-smoke"
     evidence.mkdir(exist_ok=True)
     for mode in ("light", "dark"):
