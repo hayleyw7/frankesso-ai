@@ -1,16 +1,19 @@
 plugins { id 'com.android.application' }
 
+// Keep public candidates separate from the debug-signed 1.5B test app.
+def publicCandidate = providers.gradleProperty('frankessoPublicCandidate').map { it.toBoolean() }.orElse(false).get()
+
 android {
     namespace 'app.frankesso.android'
     compileSdk 35
     ndkVersion '29.0.14206865'
 
     defaultConfig {
-        applicationId 'app.frankesso.android.qwen15b'
+        applicationId (publicCandidate ? 'app.frankesso.android' : 'app.frankesso.android.qwen15b')
         minSdk 26
         targetSdk 35
-        versionCode 21
-        versionName '2.0.0-test-qwen25-1.5b.21'
+        versionCode (publicCandidate ? 22 : 21)
+        versionName (publicCandidate ? '2.0.1' : '2.0.0-test-qwen25-1.5b.21')
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=c++_static' }
@@ -45,3 +48,10 @@ def bundleModel = tasks.register('prepareBundledModel', Exec) {
             modelHelper, 'prepare', modelAssets.get().asFile
 }
 tasks.named('preBuild').configure { dependsOn notice, bundleModel }
+
+// Never produce a debug-signed APK under the proposed public package identity.
+androidComponents {
+    beforeVariants(selector().all()) { variant ->
+        if (publicCandidate && variant.buildType != 'release') variant.enable = false
+    }
+}
