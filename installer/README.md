@@ -24,3 +24,16 @@ For button parity, compare enabled and startup-disabled rows in both palettes: 1
 The transcript and draft composer use the same rounded chat surfaces as Android. Check that text selection and focus still work and the transcript scrolls inside the outline at smaller widths.
 
 The full bunny in the chat header uses the shared transparent dark artwork when needed, with no tile in either theme. The native app and Start menu icons are separate.
+
+
+## Single-download Windows Setup
+
+Build with `./installer/build-windows.ps1 -OnlineSetup` to produce one small EXE
+with no installer data files. During setup it downloads the same 2.5 GB Qwen
+model from the pinned upstream revision and verifies its SHA-256 before
+installing it. Setup fails if the file cannot be downloaded or verified. Use
+internet for setup and allow room for both the temporary download and the
+installed copy. Once installed, Frankesso and its model run offline. The
+bundled installer is still available as a build option for offline setup.
+
+The Actions output is a test artifact, not a signed public download.
