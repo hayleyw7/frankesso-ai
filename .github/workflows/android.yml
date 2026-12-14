@@ -50,6 +50,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/app-badging.txt"
           grep -F "name='app.frankesso.android.qwen15b' versionCode='21' versionName='2.0.0-test-qwen25-1.5b.21'" "$RUNNER_TEMP/app-badging.txt"
+          grep -Fx "application-label:'Frankesso 1.5B Test'" "$RUNNER_TEMP/app-badging.txt"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | tee "$RUNNER_TEMP/app-permissions.txt"
           if grep -q "uses-permission" "$RUNNER_TEMP/app-permissions.txt"; then
             echo "The Android app must not request permissions."
@@ -65,7 +66,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/35.0.0"
           python3 android/scripts/bundled_model.py verify-apk "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/public-badging.txt"
-          grep -F "name='app.frankesso.android' versionCode='22' versionName='2.0.1'" "$RUNNER_TEMP/public-badging.txt"
+          grep -F "name='app.frankesso.android' versionCode='23' versionName='2.0.2'" "$RUNNER_TEMP/public-badging.txt"
+          grep -Fx "application-label:'Frankesso'" "$RUNNER_TEMP/public-badging.txt"
           "$tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/public-permissions.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/public-badging.txt" ||
              grep -q 'uses-permission' "$RUNNER_TEMP/public-permissions.txt" ||
