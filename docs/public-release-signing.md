@@ -15,7 +15,7 @@ release and record the signing fingerprints, file sizes, and SHA-256 checksums.
   is already enrolled, check its existing signing certificate before going further.
 - CI builds the unsigned candidate with
   `gradle -p android -PfrankessoPublicCandidate=true :app:assembleRelease :app:lintRelease`.
-  It checks the package, model, and permissions without publishing the APK.
+  It checks the package, model, and permissions. CI retains the verified, unsigned APK and checksum for three days as a signing input, not a public release download.
 - Sign the APK using the securely stored release key, verify the certificate fingerprint
   and signature with `apksigner verify --verbose --print-certs`, then install it on a
   physical ARM64 device and confirm chat works in airplane mode. Never put the key or

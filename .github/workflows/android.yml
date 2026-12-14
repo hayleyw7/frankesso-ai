@@ -74,7 +74,17 @@ jobs:
             exit 1
           fi
           unzip -l "$apk" 'lib/arm64-v8a/libfrankesso.so' | grep -F 'lib/arm64-v8a/libfrankesso.so'
-          rm "$apk"
+          candidate="$RUNNER_TEMP/frankesso-signing-input"
+          mkdir -p "$candidate"
+          mv "$apk" "$candidate/Frankesso-Android-$APK_SOURCE_SHA-UNSIGNED.apk"
+          (cd "$candidate"; sha256sum -- *.apk > SHA256SUMS.txt)
+      - name: Keep verified unsigned APK for release signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-release-signing-input
+          path: ${{ runner.temp }}/frankesso-signing-input/
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/Frankesso-Android-bundled-*-debug.apk
