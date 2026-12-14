@@ -1,3 +1,5 @@
+param([switch]$OnlineSetup)
+
 # Build-only script: the generated installer never runs these developer tools.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -75,11 +77,13 @@ foreach ($flag in @('--offline','--no-agent','--no-ui-mcp-proxy','--no-ui','--no
 $modelUrl = 'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf'
 $modelPath = Join-Path $models 'Qwen3-4B-Q4_K_M.gguf'
 $modelHash = '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5'
-Run-Checked curl.exe @('--fail','--location','--retry','3','--max-time','600','--silent','--show-error',
-    $modelUrl,'--output',$modelPath)
-if ((Get-Item -LiteralPath $modelPath).Length -ne 2497280256 -or
-    (Get-FileHash -Algorithm SHA256 -LiteralPath $modelPath).Hash -ne $modelHash) {
-    throw 'The bundled model size or SHA-256 is incorrect.'
+if (-not $OnlineSetup) {
+    Run-Checked curl.exe @('--fail','--location','--retry','3','--max-time','600','--silent','--show-error',
+        $modelUrl,'--output',$modelPath)
+    if ((Get-Item -LiteralPath $modelPath).Length -ne 2497280256 -or
+        (Get-FileHash -Algorithm SHA256 -LiteralPath $modelPath).Hash -ne $modelHash) {
+        throw 'The bundled model size or SHA-256 is incorrect.'
+    }
 }
 
 # Preserve the license from the exact Qwen quantization included in the installer.
@@ -104,12 +108,19 @@ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.GetNameInfo('SimpleName',
 $compilerRoot = Join-Path $build 'inno'
 Install-BuildTool $innoSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/PORTABLE=1',('/DIR="' + $compilerRoot + '"'))
 $compiler = Join-Path $compilerRoot 'ISCC.exe'
-Run-Checked $compiler @((Join-Path $PSScriptRoot 'Frankesso.iss'))
+$compileArgs = @((Join-Path $PSScriptRoot 'Frankesso.iss'))
+if ($OnlineSetup) { $compileArgs = @('/DOnlineSetup=1') + $compileArgs }
+Run-Checked $compiler $compileArgs
 $dist = Join-Path $root 'dist'
-$setup = Get-Item -LiteralPath (Join-Path $dist 'Frankesso-2.0.0-Windows-x64-Setup.exe')
-$slices = @(Get-ChildItem -LiteralPath $dist -Filter 'Frankesso-2.0.0-Windows-x64-Setup-*.bin' -File |
+$base = if ($OnlineSetup) { 'Frankesso-2.0.0-Windows-x64-Online-Setup' } else { 'Frankesso-2.0.0-Windows-x64-Setup' }
+$setup = Get-Item -LiteralPath (Join-Path $dist "$base.exe")
+$slices = @(Get-ChildItem -LiteralPath $dist -Filter "Frankesso-2.0.0-Windows-x64-*Setup-*.bin" -File |
     Sort-Object Name)
-if ($slices.Count -lt 2) { throw 'The model installer did not produce its data slices.' }
+if ($OnlineSetup) {
+    if ($slices.Count -ne 0 -or $setup.Length -ge 2GB) { throw 'Online Setup must be one file under 2 GiB.' }
+} elseif ($slices.Count -lt 2) {
+    throw 'The model installer did not produce its data slices.'
+}
 $packageFiles = @($setup) + $slices
 $checksums = foreach ($file in $packageFiles) {
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()

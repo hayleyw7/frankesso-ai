@@ -1,11 +1,13 @@
+param([switch]$OnlineSetup)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'dist'
-$setupName = 'Frankesso-2.0.0-Windows-x64-Setup.exe'
+$setupName = if ($OnlineSetup) { 'Frankesso-2.0.0-Windows-x64-Online-Setup.exe' } else { 'Frankesso-2.0.0-Windows-x64-Setup.exe' }
 $setup = Join-Path $dist $setupName
 $verified = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt')) {
-    if ($line -notmatch '^([0-9a-f]{64})  (Frankesso-2\.0\.0-Windows-x64-Setup(?:\.exe|-\d+[a-z]*\.bin))$') {
+    if ($line -notmatch '^([0-9a-f]{64})  (Frankesso-2\.0\.0-Windows-x64-(?:Online-)?Setup(?:\.exe|-\d+[a-z]*\.bin))$') {
         throw 'Unexpected checksum entry.'
     }
     $hash, $name = $Matches[1], $Matches[2]
@@ -15,8 +17,9 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt')) {
     }
     $verified[$name] = $true
 }
-$slices = @(Get-ChildItem -LiteralPath $dist -Filter 'Frankesso-2.0.0-Windows-x64-Setup-*.bin' -File)
-if (-not $verified.ContainsKey($setupName) -or $slices.Count -lt 2 -or $verified.Count -ne (1 + $slices.Count)) {
+$slices = @(Get-ChildItem -LiteralPath $dist -Filter "Frankesso-2.0.0-Windows-x64-*Setup-*.bin" -File)
+$requiredSlices = if ($OnlineSetup) { $slices.Count -eq 0 } else { $slices.Count -ge 2 }
+if (-not $verified.ContainsKey($setupName) -or -not $requiredSlices -or $verified.Count -ne (1 + $slices.Count)) {
     throw 'Missing installer data files or checksums.'
 }
 
