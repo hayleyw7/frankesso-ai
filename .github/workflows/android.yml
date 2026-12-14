@@ -57,6 +57,24 @@ jobs:
           fi
           unzip -l "$apk" 'lib/arm64-v8a/libfrankesso.so' | grep -F 'lib/arm64-v8a/libfrankesso.so'
           mv "$apk" "$RUNNER_TEMP/Frankesso-Android-bundled-${APK_SOURCE_SHA:0:7}-debug.apk"
+      - name: Verify unsigned public release candidate
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -p android -PfrankessoPublicCandidate=true :app:assembleRelease :app:lintRelease
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          python3 android/scripts/bundled_model.py verify-apk "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/public-badging.txt"
+          grep -F "name='app.frankesso.android' versionCode='22' versionName='2.0.1'" "$RUNNER_TEMP/public-badging.txt"
+          "$tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/public-permissions.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/public-badging.txt" ||
+             grep -q 'uses-permission' "$RUNNER_TEMP/public-permissions.txt" ||
+             "$tools/apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "The candidate must be non-debuggable, permission-free, and unsigned."
+            exit 1
+          fi
+          unzip -l "$apk" 'lib/arm64-v8a/libfrankesso.so' | grep -F 'lib/arm64-v8a/libfrankesso.so'
+          rm "$apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/Frankesso-Android-bundled-*-debug.apk
