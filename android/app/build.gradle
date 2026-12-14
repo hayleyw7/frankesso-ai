@@ -12,8 +12,9 @@ android {
         applicationId (publicCandidate ? 'app.frankesso.android' : 'app.frankesso.android.qwen15b')
         minSdk 26
         targetSdk 35
-        versionCode (publicCandidate ? 22 : 21)
-        versionName (publicCandidate ? '2.0.1' : '2.0.0-test-qwen25-1.5b.21')
+        versionCode (publicCandidate ? 23 : 21)
+        versionName (publicCandidate ? '2.0.2' : '2.0.0-test-qwen25-1.5b.21')
+        manifestPlaceholders = [frankessoAppLabel: publicCandidate ? 'Frankesso' : 'Frankesso 1.5B Test']
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake { arguments '-DANDROID_STL=c++_static' }
