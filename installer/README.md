@@ -4,6 +4,8 @@ The draft installer targets native x64 Windows 10/11 on AVX2-capable processors.
 
 The Windows build uses the pinned [Python 3.13.16 Windows distribution](https://www.python.org/downloads/release/python-31316/) and its published SHA-256, a static CPU build from the [upstream llama.cpp b11865 commit](https://github.com/ggml-org/llama.cpp/attestations/59465966), and [Inno Setup 6.7.4](https://jrsoftware.org/inno-setup/downloads) checked against its publisher signature. Visual Studio 2022 and CMake run only on the builder. The [official Qwen quantization](https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf) is downloaded and verified on the build machine, then included in the installer. Setup and first launch need no network access or import.
 
+The [public Windows preview on Bunhouse Labs](https://bunhouselabs.com/frankesso/) uses the separate single-download Setup described below. It is unsigned and downloads the model once during setup; it is not the bundled CI test artifact described above.
+
 ## Before shipping
 
 1. Get a passing build and clean install/uninstall workflow from Windows. Do not use an unsigned PR artifact as a public release.

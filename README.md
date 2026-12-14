@@ -9,16 +9,16 @@ The separate developer CLI supports bounded local text search, text edits with p
 
 ## Platform roadmap
 
-- **In v2 testing:** Windows x64 desktop and Android ARM64. Test builds are not public releases.
+- **Public previews:** [Windows x64 and Android ARM64 downloads on Bunhouse Labs](https://bunhouselabs.com/frankesso/). The Windows installer is unsigned. The Android APK is signed and installs outside Google Play.
 - **Separate developer entry point:** Windows CLI.
 
 ## Windows desktop app
 
-Frankesso v2's Windows x64 installer is in development and not released. Once the release is available, extract the complete Windows package, keep its `.bin` data files beside `Frankesso-2.0.0-Windows-x64-Setup.exe`, and run Setup. Setup is for the current Windows user and includes Python, Tk, the CPU model runner, and Qwen3-4B (about 2.5 GB). No admin access, Git, separate Python, or terminal setup is required. The installer requires an AVX2-capable x64 processor. Native ARM64 and 32-bit Windows are not supported.
+Download and run the single Windows x64 Setup EXE from [Bunhouse Labs](https://bunhouselabs.com/frankesso/). Setup downloads and checks the 2.5 GB Qwen model once; chat works offline after installation. The installer is per-user and requires an AVX2-capable x64 processor. No admin access, Git, separate Python, or terminal setup is required. Native ARM64 and 32-bit Windows are not supported. Windows may warn about the unsigned installer.
 
 The bundled **Qwen3-4B (Q4_K_M)** was [released April 29, 2025](https://qwenlm.github.io/blog/qwen3/). Its training-data cutoff is not confirmed.
 
-Open **Frankesso** from Start. It verifies and opens the model installed with the app. There is no separate model download, import, or account setup. Desktop chat is text-only. The separate CLI retains approved local file tools. Uninstalling removes the desktop app, Start shortcut, and bundled model without touching separate CLI files.
+Open **Frankesso** from Start. It verifies and opens the model installed with the app. After installation, there is no model import or account setup. Desktop chat is text-only. The separate CLI retains approved local file tools. Uninstalling removes the desktop app, Start shortcut, and bundled model without touching separate CLI files.
 
 In Windows chat, press Enter or click Send. Press Shift+Enter for a new line. Chat and input text start at 12 pt. Use Ctrl+plus or Ctrl+minus to resize, or Ctrl+0 to reset. The Stop control remains available while a reply appears.
 
@@ -37,7 +37,7 @@ The launcher starts a separate CPU-only llama.cpp server on `127.0.0.1:18081` an
 
 ## Chat privacy on Windows and Android
 
-[Read the Frankesso v2 privacy policy](docs/privacy-v2.md).
+[Read the Frankesso privacy policy on Bunhouse Labs](https://bunhouselabs.com/frankesso/privacy/).
 
 The desktop and Android chat apps keep one current conversation on your device. Closing the app does not erase it. Reopen Frankesso to pick up where you left off. Your chat is not uploaded or synced.
 
