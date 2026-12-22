@@ -7,7 +7,7 @@ $setupName = if ($OnlineSetup) { 'Frankesso-2.1.0-Windows-x64-Online-Setup.exe' 
 $setup = Join-Path $dist $setupName
 $verified = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt')) {
-    if ($line -notmatch '^([0-9a-f]{64})  (Frankesso-2\.0\.0-Windows-x64-(?:Online-)?Setup(?:\.exe|-\d+[a-z]*\.bin))$') {
+    if ($line -notmatch '^([0-9a-f]{64})  (Frankesso-2\.1\.0-Windows-x64-(?:Online-)?Setup(?:\.exe|-\d+[a-z]*\.bin))$') {
         throw 'Unexpected checksum entry.'
     }
     $hash, $name = $Matches[1], $Matches[2]
