@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from queue import Queue
+from threading import Event
 
 import desktop
 
@@ -75,6 +77,30 @@ class DesktopFileTests(unittest.TestCase):
             chat.ask("What next?")
             self.assertFalse(calls[-1][1]["tools_enabled"])
             self.assertNotIn("Fern marker 531", json.dumps(calls[-1][0]))
+
+    def test_ordinary_chat_preserves_history_after_folder_grant(self):
+        with TemporaryDirectory() as fixture:
+            calls = []
+            def request(messages, **options):
+                calls.append((messages, options))
+                return {"content": "A fern."}
+            chat = desktop.Chat(request)
+            chat.ask("Plant a fern")
+            chat.select_folder(Path(fixture), lambda *_: False)
+            chat.ask("What should I plant next?")
+            self.assertFalse(calls[-1][1]["tools_enabled"])
+            self.assertIn("Plant a fern", json.dumps(calls[-1][0]))
+            chat.clear()
+            self.assertIsNone(chat.folder)
+
+    def test_closing_worker_denies_pending_approval(self):
+        worker = desktop.Worker.__new__(desktop.Worker)
+        worker.stop = Event()
+        worker.stop.set()
+        worker.approval_results = Queue()
+        worker.approval_results.put(True)
+        worker.outbox = Queue()
+        self.assertFalse(worker.approve_edit("WRITE FILE", "fern.txt"))
 
     def test_protected_root_and_symlink_rejected(self):
         with TemporaryDirectory() as fixture:
