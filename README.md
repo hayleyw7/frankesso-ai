@@ -1,7 +1,7 @@
 # Frankesso
 <img src="assets/frankesso-logo.png" alt="Frankesso AI coffee bunny logo" align="right" width="160">
 
-**Fully offline AI chat. Lightweight by design. Built for privacy.**
+**Fully offline AI assistant. Lightweight by design. Built for privacy.**
 
 Frankesso v2 is **offline-only** on Windows desktop, Windows terminal, and Android. Chats run on your device, with no web search, telemetry, cloud fallback, or in-app model downloads.
 
