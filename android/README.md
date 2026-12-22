@@ -1,6 +1,6 @@
 # Frankesso for Android
 
-The Frankesso v2 Android app is **offline-only**. The text chat app runs its bundled model on **64-bit ARM phones with Android 8.0 or newer**. Android blocks the app from opening internet connections because the APK does not request the `INTERNET` permission. No account, separate model download, or root access is required.
+The Frankesso v2 Android app is **offline-only**. The AI assistant runs its bundled model on **64-bit ARM phones with Android 8.0 or newer**. Android blocks the app from opening internet connections because the APK does not request the `INTERNET` permission. No account, separate model download, or root access is required.
 
 ## Install and chat
 
