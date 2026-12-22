@@ -32,7 +32,9 @@ FILE_PROMPT = object()
 NO_CHAT_HISTORY = "This app does not reopen old chats."
 NO_SAVED_NOTES = "Frankesso doesn’t save separate notes. It can use what you share in this chat."
 SYSTEM = (
-    agent.FRANKESSO_VOICE + "\nKeep answers concise. No files, tools, or internet are available. "
+    agent.FRANKESSO_VOICE + "\nKeep answers concise. No files or tools are available in this reply. "
+    "For file requests, the user can choose a local folder and select Use folder for next message. "
+    "There is no internet access. "
     "Never claim to have performed an action or saved a note. Use only this chat for context. "
     "Do not volunteer the current date or time, including in greetings. Answer ordinary factual "
     "questions directly using your knowledge. /no_think"
@@ -291,7 +293,7 @@ class Worker:
                     if isinstance(prompt, tuple) and prompt[0] is SELECT_FOLDER:
                         try:
                             chat.select_folder(prompt[1], self.approve_edit,
-                                               protected=(state.root, ASSETS.parent))
+                                               protected=(state.root, ASSETS.parent, project))
                             self.outbox.put(("folder_selected", str(chat.folder.root) if chat.folder else ""))
                         except (OSError, ValueError) as error:
                             self.outbox.put(("folder_error", str(error)))
