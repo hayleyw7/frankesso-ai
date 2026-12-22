@@ -2,6 +2,7 @@ package app.frankesso.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Matrix;
@@ -66,6 +67,10 @@ public final class MainActivity extends Activity {
     private EditText composer;
     private Button retryButton;
     private ImageButton newButton;
+    private Button filesButton;
+    private static final int PICK_LOCAL_TREE = 730;
+    private LocalFiles localFiles;
+    private boolean transientFiles;
     private ImageButton sendButton;
     private boolean busy;
     private boolean ready;
@@ -118,6 +123,11 @@ public final class MainActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         brand.addView(status, new LinearLayout.LayoutParams(-1, -2));
         header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        filesButton = actionButton(true);
+        filesButton.setText("Files");
+        filesButton.setContentDescription("Local file access");
+        filesButton.setOnClickListener(v -> manageFiles());
+        header.addView(filesButton);
         newButton = headerIcon(header, R.drawable.chat_new, "New chat", this::startNewChat);
         LinearLayout.LayoutParams headerSpace = new LinearLayout.LayoutParams(-1, -2);
         headerSpace.bottomMargin = dp(8);
@@ -255,6 +265,7 @@ public final class MainActivity extends Activity {
 
     private void showChat(String id, List<ChatArchive.Turn> turns) {
         activeChatId = id;
+        transientFiles = false;
         currentTurns.clear();
         currentTurns.addAll(turns);
         archiveDirty = false;
@@ -283,13 +294,13 @@ public final class MainActivity extends Activity {
 
     private void startNewChat() {
         if (!ready || busy) return;
-        if (currentTurns.isEmpty()) return;
+        if (currentTurns.isEmpty() && !transientFiles) return;
         new AlertDialog.Builder(this).setTitle("Start a new chat?")
                 .setMessage("This erases the current conversation. You can't reopen it.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("New chat", (dialog, button) -> {
                     try {
-                        archive.delete(activeChatId);
+                        if (activeChatId != null) archive.delete(activeChatId);
                         showChat(null, new ArrayList<>());
                     } catch (IOException e) {
                         status.setText("Could not start a new chat. Your conversation was kept.");
@@ -357,6 +368,10 @@ public final class MainActivity extends Activity {
             status.setText("This chat is full. Start a new chat to keep going.");
             return;
         }
+        if (FileCommand.isFileCommand(input)) {
+            sendFileCommand(input);
+            return;
+        }
         LocalDateTime local = LocalDateTime.now();
         boolean use24Hour = DateFormat.is24HourFormat(this);
         String prompt;
@@ -406,6 +421,113 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void manageFiles() {
+        if (busy) return;
+        var dialog = new AlertDialog.Builder(this).setTitle("Local file access")
+                .setMessage((localFiles == null ? "No folder selected. " : "A folder is selected for this session. ")
+                        + FileCommand.HELP + " Only local plain-text files up to 1 KiB are supported. Edits need confirmation.")
+                .setPositiveButton("Choose folder", (d, b) -> {
+                    Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+                    picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    try { startActivityForResult(picker, PICK_LOCAL_TREE); }
+                    catch (RuntimeException e) { status.setText("Local folder picker unavailable."); }
+                }).setNegativeButton("Close", null);
+        if (localFiles != null) dialog.setNeutralButton("Forget folder", (d, b) -> {
+            localFiles = null;
+            // Drop transient private file turns from the visible transcript.
+            showChat(activeChatId, new ArrayList<>(currentTurns));
+            status.setText("Folder access removed.");
+        });
+        dialog.show();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_LOCAL_TREE || result != RESULT_OK || data == null) return;
+        try {
+            if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0)
+                throw new IllegalArgumentException("No read permission granted.");
+            localFiles = new LocalFiles(getContentResolver(), data.getData(),
+                    (data.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0);
+            showChat(activeChatId, new ArrayList<>(currentTurns));
+            status.setText("Local folder selected.");
+        } catch (IllegalArgumentException e) {
+            status.setText("Choose a folder from local device storage.");
+        }
+    }
+
+    private void sendFileCommand(String input) {
+        if (localFiles == null) { status.setText("Select a local folder using Files first."); return; }
+        FileCommand command;
+        try { command = FileCommand.parse(input); }
+        catch (IllegalArgumentException e) { status.setText(e.getMessage()); return; }
+        LocalFiles scope = localFiles;
+        transientFiles = true;
+        composer.setText("");
+        append(true, input);
+        busy = true;
+        updateControls();
+        status.setText(THINKING);
+        worker.execute(() -> {
+            try {
+                if (command.name.equals("/files") || command.name.equals("/find")) {
+                    String answer = command.name.equals("/files") ? scope.list(command.path)
+                            : scope.find(command.path, command.instruction);
+                    onUi(() -> finishFile(answer));
+                    return;
+                }
+                String original = scope.read(command.path);
+                if (command.name.equals("/read")) {
+                    onUi(() -> finishFile(original.isEmpty() ? "(Empty file)" : original));
+                    return;
+                }
+                String reply = model.reply(FileCommand.modelPrompt(command, original),
+                        closing, ignored -> {});
+                if (command.name.equals("/ask")) {
+                    onUi(() -> finishFile(reply.isEmpty() ? "No reply. Try rephrasing." : reply));
+                } else {
+                    LocalFiles.Proposal proposal = scope.propose(command.path, original, reply);
+                    onUi(() -> previewFileEdit(scope, proposal));
+                }
+            } catch (IOException | TimeoutException | RuntimeException | LinkageError e) {
+                onUi(() -> finishFile("File operation failed. Check the folder, path, and permissions. No edit was approved."));
+            }
+        });
+    }
+
+    private void finishFile(String answer) {
+        append(false, answer);
+        busy = false;
+        status.setText("Ready.");
+        updateControls();
+        // Never call rememberVisibleTurn or put file data into normal model context.
+    }
+
+    private void previewFileEdit(LocalFiles scope, LocalFiles.Proposal proposal) {
+        TextView preview = new TextView(this);
+        preview.setText("File: " + proposal.path() + "\n\nBefore:\n" + proposal.original()
+                + "\n\nAfter:\n" + proposal.replacement());
+        preview.setTextIsSelectable(true);
+        preview.setPadding(dp(16), dp(12), dp(16), dp(12));
+        ScrollView content = new ScrollView(this);
+        content.addView(preview);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Review file replacement")
+                .setView(content)
+                .setNegativeButton("Cancel", (d, b) -> finishFile("Edit canceled. File unchanged."))
+                .setPositiveButton("Apply edit", (d, b) -> worker.execute(() -> {
+                    try {
+                        if (closing.get() || localFiles != scope) throw new IOException("Folder access changed.");
+                        scope.apply(proposal);
+                        onUi(() -> finishFile("Saved and verified: " + proposal.path()));
+                    } catch (IOException | RuntimeException e) {
+                        onUi(() -> finishFile("Could not verify this edit. Check the file before retrying."));
+                    }
+                })).create();
+        dialog.setOnCancelListener(d -> finishFile("Edit canceled. File unchanged."));
+        dialog.show();
+    }
+
     private void renderReply(ReplyInProgress reply, String text) {
         if (!reply.shown.equals(text)) {
             if (reply.bubble == null) reply.bubble = addBubble(false);
@@ -453,6 +575,7 @@ public final class MainActivity extends Activity {
         retryButton.setVisibility(!busy && !ready ? android.view.View.VISIBLE : android.view.View.GONE);
         boolean canChat = ready && !busy;
         newButton.setEnabled(canChat);
+        filesButton.setEnabled(!busy);
         sendButton.setEnabled(canChat);
         composer.setEnabled(canChat);
     }
@@ -549,8 +672,8 @@ public final class MainActivity extends Activity {
             cursor.setTint(foregroundColor());
             composer.setTextCursorDrawable(cursor);
         }
-        for (View button : new View[]{retryButton, newButton, sendButton}) {
-            applyButtonTheme(button, button == sendButton || button == newButton);
+        for (View button : new View[]{retryButton, newButton, sendButton, filesButton}) {
+            applyButtonTheme(button, button == sendButton || button == newButton || button == filesButton);
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
