@@ -262,7 +262,9 @@ class Controller:
                 if not path.parent.is_dir():
                     raise ValueError("Parent directory must already exist")
                 old = self.read(path) if path.exists() else None
-                diff = "".join(difflib.unified_diff((old or "").splitlines(True), content.splitlines(True), fromfile=str(path), tofile=str(path)))
+                diff = "".join(line if line.endswith(("\n", "\r")) else line + "\n\\ No newline at end of file\n"
+                               for line in difflib.unified_diff((old or "").splitlines(True), content.splitlines(True),
+                                                                fromfile=str(path), tofile=str(path)))
                 if not self.approval("WRITE FILE", str(path) + "\n" + diff):
                     result = {"denied": True, "changed": False}
                 else:

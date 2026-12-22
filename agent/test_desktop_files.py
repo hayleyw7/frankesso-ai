@@ -48,9 +48,10 @@ class DesktopFileTests(unittest.TestCase):
             self.assertEqual(notes.read_text(encoding="utf-8"), "fern needs water")
             self.assertEqual(Path(result["backup"]).read_text(encoding="utf-8"), "fern grows in shade")
             self.assertEqual(len(previews), 2)
-            self.assertIn(str(notes), previews[0][1])
+            self.assertIn(str(notes.resolve()), previews[0][1])
             self.assertIn("-fern grows in shade", previews[0][1])
             self.assertIn("+fern needs water", previews[0][1])
+            self.assertIn("-fern grows in shade\n\\ No newline at end of file\n+fern needs water\n", previews[0][1])
 
     def test_file_turn_is_local_and_not_saved(self):
         with TemporaryDirectory() as fixture:
@@ -119,7 +120,7 @@ class DesktopFileTests(unittest.TestCase):
             self.assertEqual(chat.ask("Update fern.txt to say it needs water", use_files=True), "Edit approved.")
             self.assertEqual(target.read_text(encoding="utf-8"), "fern needs water\n")
             self.assertEqual(other.read_text(encoding="utf-8"), "orchid blooms\n")
-            self.assertTrue(all(str(target) in preview and '-fern grows in shade' in preview and '+fern needs water' in preview for preview in previews))
+            self.assertTrue(all(str(target.resolve()) in preview and '-fern grows in shade' in preview and '+fern needs water' in preview for preview in previews))
             chat.ask("No change, just checking", use_files=True)
             self.assertEqual(chat.history, [])
 
