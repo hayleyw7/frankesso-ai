@@ -36,7 +36,7 @@ final class ChatPrompt {
                     "who is frankesso" -> IDENTITY;
             case "are you able to access files on my phone", "can you access files on my phone",
                     "can you read files on my phone", "can you access my files" ->
-                    "I don’t have access to your personal files.";
+                    "I can work with a local folder you choose using Files. No folder access is granted automatically.";
             default -> null;
         };
     }
@@ -160,7 +160,7 @@ final class ChatPrompt {
             recent = candidate;
         }
         String system = "Answer directly and briefly. If unsure, say so. Do not invent facts. "
-                + "You are offline and have no tools or location access. "
+                + "You are offline. Normal chat has no tools or location access; for local files, tell users to choose Files and use /files, /find, /read, /ask or /edit. Never claim to have accessed files in normal chat. "
                 + "Do not volunteer or guess the current date or time. "
                 + "For current facts, use only a reliable dated source supplied in chat. Say what the source says as of its date and that you cannot verify whether it is still current. If there is no source, say you cannot verify. "
                 + "Never invent source dates or last updates. A scheduled term date does not prove who serves now. "

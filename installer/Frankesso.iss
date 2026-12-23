@@ -6,7 +6,7 @@
 [Setup]
 AppId={{0BCB2484-9DF9-47F5-8EDA-F355B63E75F5}
 AppName=Frankesso
-AppVersion=2.0.0
+AppVersion=2.1.0
 AppPublisher=Frankesso
 DefaultDirName={localappdata}\Programs\Frankesso
 PrivilegesRequired=lowest
@@ -22,9 +22,9 @@ SetupIconFile=..\assets\frankesso.ico
 AppMutex=Local\FrankessoDesktop
 OutputDir=..\dist
 #ifdef OnlineSetup
-OutputBaseFilename=Frankesso-2.0.0-Windows-x64-Online-Setup
+OutputBaseFilename=Frankesso-2.1.0-Windows-x64-Online-Setup
 #else
-OutputBaseFilename=Frankesso-2.0.0-Windows-x64-Setup
+OutputBaseFilename=Frankesso-2.1.0-Windows-x64-Setup
 #endif
 Compression=lzma2
 SolidCompression=yes

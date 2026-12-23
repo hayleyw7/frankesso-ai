@@ -75,14 +75,14 @@ def text_request(messages):
     return model_request(messages, tools_enabled=False)
 
 
-def model_request(messages, *, tools_enabled=True, max_tokens=600):
+def model_request(messages, *, tools_enabled=True, max_tokens=600, tool_specs=None):
     # Fixed numeric loopback address, no redirects, proxy variables, DNS, or remote URL input.
     conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=180)
     try:
         payload = {"model": "local-qwen", "messages": messages, "temperature": 0,
                    "max_tokens": max_tokens, "stream": False}
         if tools_enabled:
-            payload.update(tools=TOOLS, tool_choice="auto")
+            payload.update(tools=TOOLS if tool_specs is None else tool_specs, tool_choice="auto")
         body = json.dumps(payload)
         conn.request("POST", "/v1/chat/completions", body, {"Content-Type": "application/json"})
         response = conn.getresponse()
@@ -262,7 +262,9 @@ class Controller:
                 if not path.parent.is_dir():
                     raise ValueError("Parent directory must already exist")
                 old = self.read(path) if path.exists() else None
-                diff = "".join(difflib.unified_diff((old or "").splitlines(True), content.splitlines(True), fromfile=str(path), tofile=str(path)))
+                diff = "".join(line if line.endswith(("\n", "\r")) else line + "\n\\ No newline at end of file\n"
+                               for line in difflib.unified_diff((old or "").splitlines(True), content.splitlines(True),
+                                                                fromfile=str(path), tofile=str(path)))
                 if not self.approval("WRITE FILE", str(path) + "\n" + diff):
                     result = {"denied": True, "changed": False}
                 else:

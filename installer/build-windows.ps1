@@ -112,9 +112,9 @@ $compileArgs = @((Join-Path $PSScriptRoot 'Frankesso.iss'))
 if ($OnlineSetup) { $compileArgs = @('/DOnlineSetup=1') + $compileArgs }
 Run-Checked $compiler $compileArgs
 $dist = Join-Path $root 'dist'
-$base = if ($OnlineSetup) { 'Frankesso-2.0.0-Windows-x64-Online-Setup' } else { 'Frankesso-2.0.0-Windows-x64-Setup' }
+$base = if ($OnlineSetup) { 'Frankesso-2.1.0-Windows-x64-Online-Setup' } else { 'Frankesso-2.1.0-Windows-x64-Setup' }
 $setup = Get-Item -LiteralPath (Join-Path $dist "$base.exe")
-$slices = @(Get-ChildItem -LiteralPath $dist -Filter "Frankesso-2.0.0-Windows-x64-*Setup-*.bin" -File |
+$slices = @(Get-ChildItem -LiteralPath $dist -Filter "Frankesso-2.1.0-Windows-x64-*Setup-*.bin" -File |
     Sort-Object Name)
 if ($OnlineSetup) {
     if ($slices.Count -ne 0 -or $setup.Length -ge 2GB) { throw 'Online Setup must be one file under 2 GiB.' }
